@@ -29,10 +29,36 @@ test('checklist → submit-check → submit shows the completion dialog', async 
   fireEvent.click(await screen.findByRole('button', { name: /撮影を開始/ }));
   fireEvent.click(await screen.findByRole('button', { name: /提出前の確認/ }));
   fireEvent.click(await screen.findByRole('button', { name: /提出/ }));   // "このまま提出" (nothing captured)
-  expect(await screen.findByText(/送信しました/)).toBeInTheDocument();
+  expect(await screen.findByText(/送信が完了しました/)).toBeInTheDocument();
+  // 閉じられないボタンは置かない — 画面を閉じる案内だけを出す。
+  expect(screen.queryByRole('button', { name: /^確認$/ })).toBeNull();
+  expect(screen.getByText(/この画面はそのまま閉じてください/)).toBeInTheDocument();
 });
 
 test('shows an error for an unknown token', async () => {
   renderAt('bad');
   expect(await screen.findByText(/リンクが正しくありません/)).toBeInTheDocument();
+});
+
+test('checklist rows show Japanese text by key even when the stored label is Korean', async () => {
+  const slot = (key: string, label: string, instruction: string) => ({ key, label, instruction, required: true });
+  const client = {
+    bootstrap: async () => ({
+      order: { id: 'o1', assigneeName: '', workDate: '', assigneeContact: '' },
+      template: { id: 't1', name: 'x', carrier: null, route: 'TSR', anchorType: 'container_no', minCount: 2, warningText: null, rules: {},
+        requiredPhotos: [slot('empty', '빈 컨테이너', '번호 보이게'), slot('seal', '씰 근접', '씰 번호 판독 가능하게')] },
+      containers: [{ id: 'c1', containerNo: 'TEST0000001' }],
+    }),
+    listPhotos: async () => [],
+  };
+  render(
+    <MemoryRouter initialEntries={['/c/tok']}>
+      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+      <Routes><Route path="/c/:token" element={<WorkerCapture client={client as any} />} /></Routes>
+    </MemoryRouter>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: /撮影を開始/ }));
+  expect(await screen.findByText('空コンテナ')).toBeInTheDocument();
+  expect(screen.getByText('シール番号が読み取れるように')).toBeInTheDocument();
+  expect(screen.queryByText(/빈 컨테이너|씰 근접|번호 보이게/)).toBeNull();
 });

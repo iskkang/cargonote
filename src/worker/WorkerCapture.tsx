@@ -33,7 +33,6 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
   const [capturedBy, setCapturedBy] = useState<Record<string, string[]>>({});
   const [step, setStep] = useState<Step>('intro');
   const [submitted, setSubmitted] = useState(false);
-  const [closeHint, setCloseHint] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
   const [pending, setPending] = useState(0);
@@ -272,9 +271,8 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
         <div style={sx.overlay} role="dialog" aria-modal="true">
           <div style={sx.modal}>
             <div style={sx.modalCheck}>✓</div>
-            <div style={sx.modalTitle}>送信しました。</div>
-            <div style={sx.modalText}>{closeHint ? 'このタブを手動で閉じてください。' : '撮影は事務所へ送信されました。確認を押すとウィンドウが閉じます。'}</div>
-            <Button onClick={() => { window.close(); setCloseHint(true); }} style={{ width: '100%', marginTop: 16, padding: 11 }}>確認</Button>
+            <div style={sx.modalTitle}>送信が完了しました。</div>
+            <div style={sx.modalText}>撮影した写真は事務所へ届いています。この画面はそのまま閉じてください。</div>
           </div>
         </div>
       )}
@@ -292,8 +290,8 @@ function SlotRow({ slot, done, onShoot }: { slot: RequiredPhotoSlot; done: boole
   return (
     <div style={sx.row}>
       <div style={{ flex: 1 }}>
-        <div style={sx.rowLabel}>{slot.label}</div>
-        <div style={sx.rowInstr}>{slot.instruction}</div>
+        <div style={sx.rowLabel}>{slotLabel(slot.key, slot.label)}</div>
+        <div style={sx.rowInstr}>{slotInstruction(slot.key, slot.instruction)}</div>
       </div>
       {done && <Badge tone="positive" style={{ marginRight: 8 }}>完了</Badge>}
       <label style={done ? sx.reshoot : sx.shoot}>{done ? '撮り直し' : '撮影'}
