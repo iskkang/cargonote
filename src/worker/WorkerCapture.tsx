@@ -4,10 +4,12 @@ import { useParams } from 'react-router-dom';
 import type { WorkerClient } from './workerClient';
 import { getWorkerClient } from '../admin/repoFactory';
 import type { Container, WorkOrder, WorkTypeTemplate, RequiredPhotoSlot } from '../domain/types';
-import { checklistStatus } from '../domain/checklist';
 import { shortDate } from '../domain/cut';
 import { iso6346Valid } from '../domain/iso6346';
 import { isPendingNo, kindOf, type WorkKind } from '../domain/workKind';
+import { flowOf, requiredChecks, slotsOf, type Checks, type Stage, type StageKey } from '../domain/flows';
+import { cargoText } from '../domain/viewer';
+import { ChecksForm } from './ChecksForm';
 import { SlotDiagram } from '../ui/SlotDiagram';
 import { groupByPhase } from '../domain/photoPhase';
 import { DAMAGE_SLOT } from '../domain/review';
@@ -40,6 +42,8 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
   const [error, setError] = useState<string | null>(null);
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
   const [pending, setPending] = useState(0);
+  const [stageKey, setStageKey] = useState<StageKey | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, Checks>>({});
 
   useEffect(() => {
     client.bootstrap(token ?? '').then((r) => {
@@ -76,18 +80,27 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
   const containers = state.containers;
   const container = containers.find((c) => c.id === activeId) ?? containers[0];
   const captured = capturedBy[container.id] ?? [];
-  const slots = state.template.requiredPhotos.filter((s) => s.required);
+  const flow = flowOf(state.template);
+  const stage = flow.stages.find((x) => x.key === stageKey) ?? flow.stages[0];
+  const allSlots = state.template.requiredPhotos.filter((s) => s.required);
+  // 撮影と提出は、選んだ工程だけを対象にする。
+  const slots = slotsOf(stage, allSlots);
   const groups = groupByPhase(slots);
-  const status = checklistStatus(captured, state.template);
   const total = slots.length;
-  const done = status.satisfied.length;
+  const done = slots.filter((x) => captured.includes(x.key)).length;
   const missingSlots = slots.filter((s) => !captured.includes(s.key));
   const damageShots = captured.filter((k) => k === DAMAGE_SLOT).length;
   const plate = splitPlate(container.containerNo);
   const containerMissing = (c: Container) => slots.filter((s) => !(capturedBy[c.id] ?? []).includes(s.key));
-  const incomplete = containers.filter((c) => containerMissing(c).length > 0);
   const multi = containers.length > 1;
   const kind = kindOf(state.template);
+  const staged = flow.stages.length > 1;
+  const needsNo = kind === 'container' && (stage.key === 'van' || stage.key === 'devan');
+  const checksLeft = (c: Container) => requiredChecks(stage).filter((k) => !c.checks?.[k.key]?.v);
+  const incomplete = containers.filter((c) => containerMissing(c).length > 0 || checksLeft(c).length > 0);
+  const stageDone = (st: Stage, c: Container) => slotsOf(st, allSlots).every((x) => (capturedBy[c.id] ?? []).includes(x.key)) && requiredChecks(st).every((k) => c.checks?.[k.key]?.v);
+  const draftKey = `${container.id}:${stage.key}`;
+  const expectedQty = multi ? null : state.order.cargoQty ?? null;
   const o = state.order;
 
   async function updatePending() { try { setPending((await pendingShots()).length); } catch { setPending(0); } }
@@ -156,7 +169,7 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
       {step === 'intro' && (
         <>
           <div style={sx.header}><Brand /></div>
-          <div style={sx.breadcrumb}>{kind === 'container' ? 'バンニング写真の撮影' : '倉庫作業写真の撮影'}{multi ? `(${containers.length}件)` : ''}</div>
+          <div style={sx.breadcrumb}>{staged ? flow.label : 'バンニング写真の撮影'}{multi ? `(${containers.length}件)` : ''}</div>
 
           {tabs}
 
@@ -166,9 +179,10 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
           </div>
 
           <Card style={sx.infoCard}>
-            {o.bookingNo && <InfoRow label="Booking No." value={o.bookingNo} />}
-            {o.vessel && <InfoRow label="本船・次航" value={o.vessel} />}
-            {o.cutDate && <InfoRow label="CY CUT" value={shortDate(o.cutDate)} />}
+            {o.bookingNo && <InfoRow label={flow.reference} value={o.bookingNo} />}
+            {o.vessel && flow.carrier && <InfoRow label={flow.carrier} value={o.vessel} />}
+            {cargoText(o) && <InfoRow label="貨物" value={cargoText(o)!} />}
+            {o.cutDate && <InfoRow label={flow.deadline} value={shortDate(o.cutDate)} />}
             {o.workDate && <InfoRow label="作業日" value={shortDate(o.workDate)} />}
             <InfoRow label="担当者" value={o.assigneeName || '—'} />
             {state.order.assigneeContact && <InfoRow label="連絡先" value={state.order.assigneeContact} />}
@@ -180,6 +194,22 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
             </Card>
           )}
 
+          {staged ? (
+            <>
+              <div style={sx.sectionHead}><span style={sx.sectionTitle}>作業する工程を選んでください</span></div>
+              {flow.stages.map((st) => {
+                const ss = slotsOf(st, allSlots);
+                const doneAll = stageDone(st, container);
+                return (
+                  <button key={st.key} type="button" onClick={() => { setStageKey(st.key); setSubmitted(false); setStep('capture'); }} style={sx.stageBtn}>
+                    <span style={{ minWidth: 0 }}><b style={{ fontSize: 16 }}>{st.label}</b><span style={sx.stageSub}>写真 {ss.filter((x) => captured.includes(x.key)).length}/{ss.length}{st.checks.length ? `、検品項目 ${requiredChecks(st).filter((k) => container.checks?.[k.key]?.v).length}/${requiredChecks(st).length}` : ''}</span></span>
+                    <Badge tone={doneAll ? 'positive' : 'neutral'} style={{ flexShrink: 0 }}>{doneAll ? '済み' : 'ひらく'}</Badge>
+                  </button>
+                );
+              })}
+            </>
+          ) : (
+            <>
           <div style={sx.sectionHead}><span style={sx.sectionTitle}>必要な写真</span><span style={sx.countDim}>{total}枚</span></div>
           {groups.map((g) => (
             <div key={g.phase} style={{ marginBottom: 10 }}>
@@ -189,15 +219,17 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
           ))}
 
           <Button onClick={() => setStep('capture')} style={sx.cta}>撮影を開始</Button>
-          <div style={sx.footNote}>順番は自由です。途中で閉じても、同じリンクから続けられます。</div>
+            </>
+          )}
+          <div style={sx.footNote}>途中で閉じても、同じリンクから続けられます。</div>
         </>
       )}
 
       {step === 'capture' && (
         <>
           <div style={sx.captureHead}>
-            <span style={sx.captureTitle}>撮影チェックリスト</span>
-            <span style={{ fontSize: 13, fontFamily: FONT.sans, color: status.complete ? C.positive : C.tealStrong }}>{done}/{total}</span>
+            <span style={sx.captureTitle}>{staged ? stage.label : '撮影チェックリスト'}</span>
+            <span style={{ fontSize: 13, fontFamily: FONT.sans, color: incomplete.length === 0 ? C.positive : C.tealStrong }}>{done}/{total}</span>
           </div>
           <div style={sx.progressTrack}><div style={{ ...sx.progressFill, width: total ? `${(done / total) * 100}%` : '0%' }} /></div>
 
@@ -212,16 +244,29 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
             </div>
           )}
 
-          <NumberForm key={container.id} container={container} kind={kind} onSave={async (v) => {
+          {staged && <button type="button" onClick={() => setStep('intro')} style={sx.back}>工程の一覧へ戻る</button>}
+
+          {needsNo && <NumberForm key={container.id} container={container} kind={kind} onSave={async (v) => {
             await client.updateContainer(token ?? '', container.id, v);
             setState((p) => p && { ...p, containers: p.containers.map((c) => (c.id === container.id ? { ...c, containerNo: v.containerNo || c.containerNo, sealNo: v.sealNo } : c)) });
-          }} />
+          }} />}
+
+          {stage.checks.length > 0 && (
+            <ChecksForm key={draftKey} stage={stage} saved={container.checks ?? {}} draft={drafts[draftKey] ?? {}} expected={expectedQty} unit={o.cargoUnit ?? null}
+              onDraft={(d) => setDrafts((p) => ({ ...p, [draftKey]: d }))}
+              onSave={async (v) => {
+                await client.saveChecks(token ?? '', container.id, v);
+                setState((p) => p && { ...p, containers: p.containers.map((c) => (c.id === container.id ? { ...c, checks: { ...c.checks, ...v } } : c)) });
+                setDrafts((p) => ({ ...p, [draftKey]: {} }));
+              }} />
+          )}
 
           {groups.map((g) => {
+            const phase = stage.key === 'van' ? g.phase : '写真';
             const gDone = g.slots.filter((s) => captured.includes(s.key)).length;
             return (
               <div key={g.phase} style={{ marginTop: 14 }}>
-                <div style={sx.groupHead}><span style={sx.groupLabel}>{g.phase}</span><span style={sx.countDim}>{gDone}/{g.slots.length}</span></div>
+                <div style={sx.groupHead}><span style={sx.groupLabel}>{phase}</span><span style={sx.countDim}>{gDone}/{g.slots.length}</span></div>
                 {g.slots.map((s) => <SlotRow key={s.key} slot={s} done={captured.includes(s.key)} onShoot={(f) => shoot(s.key, f)} />)}
               </div>
             );
@@ -246,20 +291,20 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
       {step === 'submit' && (
         <>
           <div style={sx.captureHead}><span style={sx.captureTitle}>提出前の確認</span><span style={{ fontSize: 13, color: C.text, fontFamily: FONT.sans }}>{multi ? `${containers.length - incomplete.length}/${containers.length} コンテナ` : `${done}/${total} 撮影`}</span></div>
-          {kind === 'container' && containers.some((c) => isPendingNo(c.containerNo) || !c.sealNo) && (
+          {needsNo && containers.some((c) => isPendingNo(c.containerNo) || !c.sealNo) && (
             <div style={{ ...sx.numBox, margin: '0 0 12px', fontFamily: FONT.sans, fontSize: 14 }}>コンテナ番号またはシール番号がまだ入力されていません。<button type="button" onClick={() => setStep('capture')} style={{ ...sx.textBtn, width: 'auto', display: 'inline', margin: 0, padding: 0, color: C.teal, textDecoration: 'underline', fontSize: 14 }}>入力する</button></div>
           )}
           {incomplete.length > 0 ? (
             <>
               <Card style={{ ...sx.warnCard, textAlign: 'center' }}>
                 <div style={{ fontSize: 26, marginBottom: 6 }}>!</div>
-                <div style={{ fontWeight: 700, color: C.textStrong, fontFamily: FONT.sans }}>{multi ? `コンテナ ${incomplete.length}本が未完了です` : `必須項目が ${missingSlots.length}件 不足しています`}</div>
-                <div style={{ fontSize: 12, color: C.text, marginTop: 6, fontFamily: FONT.sans }}>不足している項目を撮影すると完了します。</div>
+                <div style={{ fontWeight: 700, color: C.textStrong, fontFamily: FONT.sans }}>{multi ? `コンテナ ${incomplete.length}本が未完了です` : `${[missingSlots.length ? `写真が${missingSlots.length}枚` : '', checksLeft(container).length ? `検品項目が${checksLeft(container).length}件` : ''].filter(Boolean).join('、')} 残っています`}</div>
+                <div style={{ fontSize: 12, color: C.text, marginTop: 6, fontFamily: FONT.sans }}>保存を押していない検品結果は届きません。</div>
               </Card>
               {multi
                 ? incomplete.map((c) => (
                     <div key={c.id} style={sx.row}>
-                      <div style={{ flex: 1 }}><div style={sx.rowLabel}>{splitPlate(c.containerNo).body}</div><div style={sx.rowInstr}>{containerMissing(c).length}件 不足</div></div>
+                      <div style={{ flex: 1 }}><div style={sx.rowLabel}>{splitPlate(c.containerNo).body}</div><div style={sx.rowInstr}>{containerMissing(c).length + checksLeft(c).length}件 不足</div></div>
                       <button type="button" onClick={() => { setActiveId(c.id); setStep('capture'); }} style={sx.shoot}>移動</button>
                     </div>
                   ))
@@ -269,14 +314,17 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
                       <Badge tone="negative">不足</Badge>
                     </div>
                   ))}
-              <Button onClick={() => { if (multi && incomplete[0]) setActiveId(incomplete[0].id); setStep('capture'); }} style={sx.cta}>不足分を撮影する</Button>
+              {!multi && checksLeft(container).map((k) => (
+                <div key={k.key} style={sx.row}><div style={{ flex: 1 }}><div style={sx.rowLabel}>{k.label}</div></div><Badge tone="negative">未入力</Badge></div>
+              ))}
+              <Button onClick={() => { if (multi && incomplete[0]) setActiveId(incomplete[0].id); setStep('capture'); }} style={sx.cta}>残りを入力する</Button>
               <button type="button" onClick={() => setSubmitted(true)} style={sx.textBtn}>このまま提出</button>
             </>
           ) : (
             <>
               <Card style={{ ...sx.infoCard, textAlign: 'center' }}>
                 <div style={{ fontSize: 26, marginBottom: 6 }}>✓</div>
-                <div style={{ fontWeight: 700, color: C.textStrong, fontFamily: FONT.sans }}>{multi ? `コンテナ ${containers.length}本すべて撮影しました` : `必須 ${total}枚すべて撮影しました`}</div>
+                <div style={{ fontWeight: 700, color: C.textStrong, fontFamily: FONT.sans }}>{multi ? `コンテナ ${containers.length}本すべて撮影しました` : `${staged ? `${stage.label}の` : ''}写真${total}枚${stage.checks.length ? 'と検品項目' : ''}がそろいました`}</div>
               </Card>
               <Button onClick={() => setSubmitted(true)} style={sx.cta}>提出</Button>
             </>
@@ -290,6 +338,7 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
             <div style={sx.modalCheck}>✓</div>
             <div style={sx.modalTitle}>送信が完了しました。</div>
             <div style={sx.modalText}>撮影した写真は事務所へ届いています。この画面はそのまま閉じてください。</div>
+            {staged && <Button variant="ghost" onClick={() => { setSubmitted(false); setStep('intro'); }} style={{ marginTop: 16 }}>ほかの工程を続ける</Button>}
           </div>
         </div>
       )}
@@ -307,7 +356,6 @@ function NumberForm({ container, kind, onSave }: { container: Container; kind: W
   const clean = kind === 'container' ? no.replace(/[\s-]/g, '').toUpperCase() : no.trim();
   const odd = kind === 'container' && clean.length > 0 && !iso6346Valid(clean);
   const dirty = (clean !== '' && clean !== container.containerNo) || seal.trim() !== (container.sealNo ?? '');
-  if (kind === 'warehouse' && !pending) return null;
   async function save() {
     setBusy(true); setMsg(null);
     try { await onSave({ containerNo: clean, sealNo: seal.trim() || null }); setNo(clean); setMsg({ ok: true, text: '保存しました。' }); }
@@ -353,6 +401,9 @@ function SlotRow({ slot, done, onShoot }: { slot: RequiredPhotoSlot; done: boole
 }
 
 const sx = {
+  stageBtn: { display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center', gap: 12, textAlign: 'left' as const, padding: '15px 14px', marginBottom: 8, background: C.white, border: `1px solid ${C.lineStrong}`, borderRadius: 4, fontFamily: FONT.sans, color: C.textStrong, cursor: 'pointer' } as const,
+  stageSub: { display: 'block', fontSize: 13, color: C.text, marginTop: 4 } as const,
+  back: { border: 0, background: 'none', padding: '12px 0 0', color: C.teal, textDecoration: 'underline', fontSize: 14, fontFamily: FONT.sans, cursor: 'pointer' } as const,
   numBox: { background: C.surfaceAlt, padding: 14, marginTop: 14 } as const,
   numLabel: { display: 'block', fontFamily: FONT.sans, fontSize: 13, fontWeight: 700, marginBottom: 12 } as const,
   numInput: { display: 'block', width: '100%', marginTop: 5, padding: '11px 12px', fontSize: 17, fontFamily: FONT.sans, border: `1px solid ${C.lineStrong}`, borderRadius: 4, background: C.white, color: C.textStrong } as const,

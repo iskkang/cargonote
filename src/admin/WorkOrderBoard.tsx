@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { AdminRepo, WorkOrderSummary } from './repo';
-import type { WorkKind } from '../domain/workKind';
+import type { FlowGroup } from '../domain/flows';
+import { isPendingNo } from '../domain/workKind';
+import { cargoText } from '../domain/viewer';
+import { StageStrip } from '../ui/StageStrip';
 import { cutText, isUrgent, shortDate } from '../domain/cut';
 import { Badge, EmptyState, Button, Field, Skeleton, inputStyle } from '../ui/kit';
 import { useConfirm, useToast } from '../ui/overlays';
@@ -8,26 +11,26 @@ import { useIsMobile } from '../ui/useIsMobile';
 import { useT } from './i18n';
 import { C } from '../ui/tokens';
 
-type Edit = { id: string; assigneeName: string; assigneeContact: string; workDate: string; bookingNo: string; vessel: string; cutDate: string };
+type Edit = { id: string; assigneeName: string; assigneeContact: string; workDate: string; bookingNo: string; vessel: string; cutDate: string; cargoName: string; cargoQty: string; cargoUnit: string };
 export type StatusKey = 'waiting' | 'shooting' | 'review' | 'done';
 export type StatusTone = 'neutral' | 'caution' | 'positive' | 'negative';
 
 /** 作業の段階。損傷は段階ではないので、別の印として出す。 */
 export function boardStatus(s: WorkOrderSummary): { label: StatusKey; tone: StatusTone } {
   if (s.order.status === 'published') return { label: 'done', tone: 'neutral' };
-  if (s.requiredCount > 0 && s.capturedCount >= s.requiredCount) return { label: 'review', tone: 'positive' };
-  if (s.capturedCount > 0) return { label: 'shooting', tone: 'neutral' };
+  if (!s.progress.current) return { label: 'review', tone: 'positive' };
+  if (s.capturedCount > 0 || s.progress.stages.some((x) => x.started)) return { label: 'shooting', tone: 'neutral' };
   return { label: 'waiting', tone: 'caution' };
 }
 
 /** CUT の近い順。CUT が無いものは作業日、それも無ければ最後。 */
 export function sortByCut(rows: WorkOrderSummary[]): WorkOrderSummary[] {
-  const key = (s: WorkOrderSummary) => s.order.cutDate || s.order.workDate || '9999';
+  const key = (s: WorkOrderSummary) => s.order.cutDate || `9999${s.order.workDate ?? 'z'}`;
   return [...rows].sort((a, b) => key(a).localeCompare(key(b)));
 }
 
-export function WorkOrderBoard({ repo, onSelect, kind, openOnly, onNew }: {
-  repo: AdminRepo; onSelect?: (id: string) => void; kind?: WorkKind; openOnly?: boolean; onNew?: () => void;
+export function WorkOrderBoard({ repo, onSelect, group, openOnly, onNew }: {
+  repo: AdminRepo; onSelect?: (id: string) => void; group?: FlowGroup; openOnly?: boolean; onNew?: () => void;
 }) {
   const t = useT();
   const confirm = useConfirm();
@@ -56,7 +59,7 @@ export function WorkOrderBoard({ repo, onSelect, kind, openOnly, onNew }: {
     toast(t.board.deleted, 'positive');
   }
   function startEdit({ order: o }: WorkOrderSummary) {
-    setEdit({ id: o.id, assigneeName: o.assigneeName ?? '', assigneeContact: o.assigneeContact ?? '', workDate: o.workDate ?? '', bookingNo: o.bookingNo ?? '', vessel: o.vessel ?? '', cutDate: o.cutDate ?? '' });
+    setEdit({ id: o.id, assigneeName: o.assigneeName ?? '', assigneeContact: o.assigneeContact ?? '', workDate: o.workDate ?? '', bookingNo: o.bookingNo ?? '', vessel: o.vessel ?? '', cutDate: o.cutDate ?? '', cargoName: o.cargoName ?? '', cargoQty: o.cargoQty?.toString() ?? '', cargoUnit: o.cargoUnit ?? '' });
   }
   async function save() {
     if (!edit) return;
@@ -64,6 +67,7 @@ export function WorkOrderBoard({ repo, onSelect, kind, openOnly, onNew }: {
       await repo.updateWorkOrder(edit.id, {
         assigneeName: edit.assigneeName, assigneeContact: edit.assigneeContact, workDate: edit.workDate || null,
         bookingNo: edit.bookingNo.trim() || null, vessel: edit.vessel.trim() || null, cutDate: edit.cutDate || null,
+        cargoName: edit.cargoName.trim() || null, cargoQty: /^\d+$/.test(edit.cargoQty) ? Number(edit.cargoQty) : null, cargoUnit: edit.cargoUnit.trim() || null,
       });
     } catch { toast(t.board.saveFailed, 'negative'); return; }
     setEdit(null);
@@ -74,16 +78,16 @@ export function WorkOrderBoard({ repo, onSelect, kind, openOnly, onNew }: {
   if (loading) return <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} height={52} />)}</div>;
   if (failed) return <EmptyState title={t.review.loadErr} action={<Button onClick={() => { setLoading(true); reload(); }}>{t.review.retry}</Button>} />;
 
-  const rows = sortByCut(all.filter((r) => (!kind || r.kind === kind) && (!openOnly || r.order.status !== 'published')));
+  const rows = sortByCut(all.filter((r) => (!group || r.flow.group === group) && (!openOnly || r.order.status !== 'published')));
   if (rows.length === 0) {
     return <EmptyState title={openOnly ? t.board.emptyOpen : t.board.empty} hint={t.board.emptyHint} action={onNew && <Button onClick={onNew}>{t.newJob}</Button>} />;
   }
 
-  const match = (r: WorkOrderSummary, f: typeof filter) => f === 'all' || (f === 'damage' ? r.damageCount > 0 : boardStatus(r).label === f);
+  const match = (r: WorkOrderSummary, f: typeof filter) => f === 'all' || (f === 'damage' ? r.damageCount + r.progress.ngCount > 0 : boardStatus(r).label === f);
   const filters = (['all', 'waiting', 'shooting', 'review', 'done', 'damage'] as const).filter((f) => !(openOnly && f === 'done'));
   const term = q.trim().toLowerCase();
   const shown = rows.filter((r) => match(r, filter) &&
-    (!term || [r.containerNo, r.customerName, r.order.bookingNo, r.order.vessel].join(' ').toLowerCase().includes(term)));
+    (!term || [r.containerNo, r.customerName, r.order.bookingNo, r.order.vessel, r.order.cargoName, r.flow.label].join(' ').toLowerCase().includes(term)));
 
   const input = (key: keyof Edit, label: string, type = 'text') => (
     <Field label={label}><input type={type} style={inputStyle} value={edit![key]} onChange={(e) => setEdit({ ...edit!, [key]: e.target.value })} /></Field>
@@ -92,7 +96,8 @@ export function WorkOrderBoard({ repo, onSelect, kind, openOnly, onNew }: {
     <div style={sx.edit}>
       <div style={{ fontWeight: 700, marginBottom: 12 }}>{s.containerNo} / {s.customerName}</div>
       <div style={sx.editGrid}>
-        {s.kind === 'container' && <>{input('bookingNo', t.create.booking)}{input('vessel', t.create.vessel)}{input('cutDate', t.create.cut, 'date')}</>}
+        {input('bookingNo', s.flow.reference)}{s.flow.carrier && input('vessel', s.flow.carrier)}{input('cutDate', s.flow.deadline, 'date')}
+        {input('cargoName', t.create.cargoName)}{input('cargoQty', t.create.cargoQty)}{input('cargoUnit', t.create.cargoUnit)}
         {input('workDate', t.board.editDate, 'date')}{input('assigneeName', t.board.editName)}{input('assigneeContact', t.board.editContact)}
       </div>
       <div style={{ display: 'flex', gap: 8 }}><Button onClick={save}>{t.common.save}</Button><Button variant="ghost" onClick={() => setEdit(null)}>{t.common.cancel}</Button></div>
@@ -100,15 +105,16 @@ export function WorkOrderBoard({ repo, onSelect, kind, openOnly, onNew }: {
   );
   const status = (s: WorkOrderSummary) => {
     const b = boardStatus(s);
-    return <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}><Badge tone={b.tone} style={{ whiteSpace: 'nowrap' }}>{t.board.status[b.label]}</Badge>{s.damageCount > 0 && <Badge tone="negative" style={{ whiteSpace: 'nowrap' }}>{t.board.status.damage} {s.damageCount}</Badge>}</span>;
+    return <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}><Badge tone={b.tone} style={{ whiteSpace: 'nowrap' }}>{t.board.status[b.label]}</Badge>{s.damageCount + s.progress.ngCount > 0 && <Badge tone="negative" style={{ whiteSpace: 'nowrap' }}>{t.board.status.damage} {s.damageCount + s.progress.ngCount}</Badge>}</span>;
   };
   const cut = (s: WorkOrderSummary) => {
     const d = s.order.cutDate;
     if (!d) return { urgent: false, el: <span style={{ color: C.muted }}>—</span> };
     const urgent = isUrgent(d) && ['waiting', 'shooting'].includes(boardStatus(s).label);
-    return { urgent, el: <><b>{shortDate(d)}</b>{s.order.status !== 'published' && <div className="wb-sub" style={urgent ? { color: C.negative, fontWeight: 700 } : undefined}>{cutText(d)}</div>}</> };
+    return { urgent, el: <><b>{shortDate(d)}</b>{s.order.status !== 'published' && <div className="wb-sub" style={urgent ? { color: C.negative, fontWeight: 700 } : undefined}>{cutText(d)}</div>}<div className="wb-sub">{s.flow.deadline}</div></> };
   };
-  const ship = (s: WorkOrderSummary) => [s.order.vessel, s.order.bookingNo].filter(Boolean) as string[];
+  const name = (s: WorkOrderSummary) => (isPendingNo(s.containerNo) && s.order.bookingNo ? s.order.bookingNo : s.containerNo);
+  const ship = (s: WorkOrderSummary) => [s.order.vessel, name(s) === s.order.bookingNo ? null : s.order.bookingNo].filter(Boolean) as string[];
   const actions = (s: WorkOrderSummary) => (
     <span style={{ display: 'inline-flex', gap: 4 }}>
       <Button variant="ghost" onClick={() => startEdit(s)} style={sx.small}>{t.common.edit}</Button>
@@ -134,21 +140,17 @@ export function WorkOrderBoard({ repo, onSelect, kind, openOnly, onNew }: {
       {!isMobile && shown.length > 0 && (
         <div style={{ overflowX: 'auto' }}>
           <table className="wb-table">
-            <thead><tr>
-              {kind !== 'warehouse' && <th>{t.board.col.cut}</th>}<th>{t.board.col.container}</th><th>{t.board.col.customer}</th>
-              {kind !== 'warehouse' && <th>{t.board.col.ship}</th>}<th>{t.board.col.date}</th><th>{t.board.col.progress}</th><th>{t.board.col.status}</th><th />
-            </tr></thead>
+            <thead><tr><th>{t.board.col.cut}</th><th>{t.board.col.container}</th><th>{t.board.col.customer}</th><th>{t.board.col.cargo}</th><th>{t.board.col.stage}</th><th>{t.board.col.status}</th><th /></tr></thead>
             <tbody>
               {shown.map((s) => edit?.id === s.order.id
-                ? <tr key={s.order.id} data-testid="wo-row"><td colSpan={8} style={{ padding: 0 }}>{editForm(s)}</td></tr>
+                ? <tr key={s.order.id} data-testid="wo-row"><td colSpan={7} style={{ padding: 0 }}>{editForm(s)}</td></tr>
                 : (
                   <tr key={s.order.id} data-testid="wo-row">
-                    {kind !== 'warehouse' && <td className={`wb-cut${cut(s).urgent ? ' urgent' : ''}`}>{cut(s).el}</td>}
-                    <td><button type="button" className="wb-open" onClick={() => onSelect?.(s.order.id)}>{s.containerNo}</button><div className="wb-sub">{s.route ?? ''}{s.order.plannedContainerType ? ` / ${t.board.plan} ${s.order.plannedContainerType}×${s.order.plannedContainerCount}` : ''}</div></td>
+                    <td className={`wb-cut${cut(s).urgent ? ' urgent' : ''}`}>{cut(s).el}</td>
+                    <td><button type="button" className="wb-open" onClick={() => onSelect?.(s.order.id)}>{name(s)}</button><div className="wb-sub">{s.flow.key === 'vanning' && s.route ? `${s.flow.label}(${s.route})` : s.flow.label}</div></td>
                     <td>{s.customerName}{s.order.assigneeName && <div className="wb-sub">{s.order.assigneeName}</div>}</td>
-                    {kind !== 'warehouse' && <td>{ship(s).length ? <>{ship(s)[0]}{ship(s)[1] && <div className="wb-sub">{ship(s)[1]}</div>}</> : <span style={{ color: C.muted }}>—</span>}</td>}
-                    <td style={{ whiteSpace: 'nowrap' }}>{s.order.workDate ? shortDate(s.order.workDate) : <span style={{ color: C.muted }}>—</span>}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{s.capturedCount}/{s.requiredCount}</td>
+                    <td>{cargoText(s.order) ?? (ship(s).length ? null : <span style={{ color: C.muted }}>—</span>)}{ship(s).map((x) => <div key={x} className="wb-sub">{x}</div>)}</td>
+                    <td><StageStrip progress={s.progress} /><div className="wb-sub">写真 {s.capturedCount}/{s.requiredCount}</div></td>
                     <td>{status(s)}</td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{actions(s)}</td>
                   </tr>
@@ -165,11 +167,12 @@ export function WorkOrderBoard({ repo, onSelect, kind, openOnly, onNew }: {
               {edit?.id === s.order.id ? editForm(s) : (
                 <div style={{ padding: 14 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-                    <button type="button" className="wb-open" onClick={() => onSelect?.(s.order.id)}>{s.containerNo}</button>{status(s)}
+                    <button type="button" className="wb-open" onClick={() => onSelect?.(s.order.id)}>{name(s)}</button>{status(s)}
                   </div>
-                  <div className="wb-sub">{s.customerName}{ship(s).length ? ` / ${ship(s).join(' / ')}` : ''}</div>
+                  <div className="wb-sub">{[s.flow.label, s.customerName, cargoText(s.order)].filter(Boolean).join(' / ')}</div>
+                  <div style={{ marginTop: 8 }}><StageStrip progress={s.progress} /></div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 10, fontSize: 13 }}>
-                    <span>{s.order.cutDate ? <>CUT {shortDate(s.order.cutDate)} <span style={{ color: cut(s).urgent ? C.negative : C.text }}>{cutText(s.order.cutDate)}</span><br /></> : null}写真 {s.capturedCount}/{s.requiredCount}</span>
+                    <span>{s.order.cutDate ? <>{s.flow.deadline} {shortDate(s.order.cutDate)} <span style={{ color: cut(s).urgent ? C.negative : C.text }}>{cutText(s.order.cutDate)}</span><br /></> : null}写真 {s.capturedCount}/{s.requiredCount}</span>
                     {actions(s)}
                   </div>
                 </div>

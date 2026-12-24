@@ -3,6 +3,7 @@ import { useT } from './i18n';
 import { SlotDiagram } from '../ui/SlotDiagram';
 import { slotLabel } from '../domain/slotText';
 import { shortDate } from '../domain/cut';
+import { slotStage, type Flow } from '../domain/flows';
 import { C, FONT } from '../ui/tokens';
 
 export interface WorkOrderPreviewData {
@@ -11,7 +12,7 @@ export interface WorkOrderPreviewData {
   carrier: string | null;
   containerNos: string[];
   requiredCount: number;
-  slotKeys: string[]; bookingNo: string; vessel: string; cutDate: string;
+  slotKeys: string[]; bookingNo: string; vessel: string; cutDate: string; cargo: string; flow: Flow | null;
 }
 
 export function WorkOrderPreview({ data }: { data: WorkOrderPreviewData }) {
@@ -25,17 +26,24 @@ export function WorkOrderPreview({ data }: { data: WorkOrderPreviewData }) {
         <div style={sx.plate}>
           <div style={sx.plateNo}>{firstNo}{extra}</div>
         </div>
-        <Row label={t.preview.type} value={data.route || '—'} />
+        <Row label={t.preview.type} value={data.flow ? data.flow.label : '—'} />
         <Row label={t.preview.customer} value={data.customerName || '—'} />
         {data.carrier && <Row label={t.preview.carrier} value={data.carrier} />}
-        {data.bookingNo && <Row label={t.create.booking} value={data.bookingNo} />}
-        {data.vessel && <Row label={t.create.vessel} value={data.vessel} />}
-        {data.cutDate && <Row label={t.create.cut} value={shortDate(data.cutDate)} />}
+        {data.cargo && <Row label="貨物" value={data.cargo} />}
+        {data.bookingNo && data.flow && <Row label={data.flow.reference} value={data.bookingNo} />}
+        {data.vessel && data.flow?.carrier && <Row label={data.flow.carrier} value={data.vessel} />}
+        {data.cutDate && data.flow && <Row label={data.flow.deadline} value={shortDate(data.cutDate)} />}
         <div style={sx.divider} />
         <Row label={t.preview.needPhotos} value={`${data.requiredCount}${t.preview.unit}`} strong />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 10 }}>
-          {data.slotKeys.map((k) => <div key={k} style={{ background: C.surfaceAlt, padding: 5 }}><SlotDiagram slotKey={k} width="100%" title={slotLabel(k)} /></div>)}
-        </div>
+        {data.flow?.stages.map((st) => (
+          <div key={st.key} style={{ marginTop: 12 }}>
+            <div style={{ fontSize: 13, fontWeight: 700 }}>{st.label}</div>
+            {st.checks.length > 0 && <div style={{ fontSize: 12.5, color: C.text, margin: '3px 0 0' }}>{st.checks.map((c) => c.label + (c.optional ? '(任意)' : '')).join('、')}</div>}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 6 }}>
+              {data.slotKeys.filter((k) => slotStage(k) === st.key).map((k) => <div key={k} style={{ background: C.surfaceAlt, padding: 5 }}><SlotDiagram slotKey={k} width="100%" title={slotLabel(k)} /></div>)}
+            </div>
+          </div>
+        ))}
         <div style={sx.hint}>{t.preview.hint}</div>
       </div>
     </Card>

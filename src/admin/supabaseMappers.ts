@@ -22,6 +22,7 @@ export function rowToWorkOrder(r: Row): WorkOrder {
     plannedContainerType: strOrNull(r.planned_container_type),
     plannedContainerCount: r.planned_container_count == null ? null : Number(r.planned_container_count),
     bookingNo: strOrNull(r.booking_no), vessel: strOrNull(r.vessel), cutDate: strOrNull(r.cut_date),
+    cargoName: strOrNull(r.cargo_name), cargoQty: numOrNull(r.cargo_qty), cargoUnit: strOrNull(r.cargo_unit),
   };
 }
 
@@ -29,6 +30,7 @@ export function rowToContainer(r: Row): Container {
   return {
     id: str(r.id), workOrderId: str(r.work_order_id), containerNo: str(r.container_no),
     sealNo: strOrNull(r.seal_no), workerMemo: strOrNull(r.worker_memo),
+    ...(r.checks && typeof r.checks === 'object' ? { checks: r.checks as Container['checks'] } : {}),
   };
 }
 

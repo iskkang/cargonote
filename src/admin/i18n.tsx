@@ -6,21 +6,21 @@ export type AdminLang = 'ja';
 export const ADMIN_LANGS: { code: AdminLang; label: string }[] = [{ code: 'ja', label: '日本語' }];
 
 const ja = {
-  nav: { home: '進行中の作業', new: '作業を登録', container: 'コンテナ作業', warehouse: '倉庫作業', customers: '取引先', reports: '発行済みレポート', load: '積付計算' },
+  nav: { home: '進行中の作業', new: '作業を登録', export: '輸出', import: '輸入', stock: '保管中の貨物', customers: '取引先', reports: '発行済みレポート', load: '積付計算' },
   load: { title: '積付計算', sub: '貨物リストから 20/40/40HQ の積載率と必要コンテナ本数を試算します。', addRow: '＋ 貨物を追加', name: '品名', qty: '数量', dimsCm: '寸法 L・W・H (cm)', weight: '重量(kg)', stack: '積み重ね', util: '想定積載率', results: '積付の試算', totalCbm: '総容積', totalWeight: '総重量', totalQty: '総数量', needed: '必要コンテナ', fill: '積載率', bindVol: '容積で決まる', bindWt: '重量で決まる', maxUnits: '1本あたり最大', unit: '本', recommended: '推奨', notFit: '寸法超過', freight: '運賃(1本あたり・任意)', empty: '貨物を追加すると結果が出ます。', disclaimer: '容積と重量にもとづく試算です。実際の積載率は貨物の形状や積み重ねの制約に左右されます。', remove: '削除', view3d: '3D 積付図', rotate: '回転', packed: '積付済み', unplaced: '未積付', cap: '表示は上位のみ', upload: 'Excel・CSV を取り込む', uploadHint: '列: 品名・数量・L・W・H・重量・積み重ね(任意)', color: '色', lay: '横倒し', maxLayers: '最大段数', maxLayersHint: '0 = 無制限', cog: '重心', cogL: '長さ方向', cogW: '幅方向', cogOk: 'バランス良好', cogWarn: '偏りに注意', createJob: 'この積付で作業を作成', maxW: '上に載る重量', maxH: '積み上げ高さ', maxWHint: 'この貨物の上に載せられる最大重量(kg)。空欄で無制限', maxHHint: 'この貨物の上にさらに積める高さ(cm)。空欄で無制限', gap: '積付の余裕', gapHint: 'エアバッグ・合板など貨物間の隙間(cm)。各貨物の縦横に反映', free: '余裕', axisH: '高さ' },
   role: '事務所管理者', signOut: 'ログアウト', menu: 'メニュー',
-  titles: { home: '進行中の作業', new: '作業を登録', container: 'コンテナ作業', warehouse: '倉庫作業', customers: '取引先', reports: '発行済みレポート', review: '写真の確認', report: '発行したレポート' },
+  titles: { home: '進行中の作業', new: '作業を登録', export: '輸出', import: '輸入', stock: '保管中の貨物', customers: '取引先', reports: '発行済みレポート', review: '写真の確認', report: '発行したレポート' },
   subs: {
-    home: 'まだレポートを発行していない作業です。CY CUT の近い順に並びます。', new: '登録すると、荷主や倉庫へ送る撮影リンクと依頼文ができます。',
-    container: 'バンニングの写真、コンテナ番号、シール番号を集めます。', warehouse: '入荷・保管・出荷の写真を集めます。', customers: '撮影を依頼する荷主・倉庫です。', reports: 'お客様・代理店へ送ったレポートです。',
+    home: 'まだレポートを発行していない作業です。CUT や搬入期限の近い順に並びます。', new: '登録すると、荷主や倉庫へ送る撮影リンクと依頼文ができます。',
+    export: '入荷検品から、空港・CFS への搬出やバンニングまで。', import: 'デバンニングや入荷から、配送車への積込まで。', stock: '入荷検品が済み、まだ出荷していない貨物です。保管の長い順に並びます。', customers: '検品や撮影を依頼する荷主・倉庫です。', reports: 'お客様・代理店へ送ったレポートです。',
   },
   newJob: '作業を登録', loading: '読み込み中…',
   common: { cancel: 'キャンセル', save: '保存', edit: '修正', delete: '削除', add: '追加', confirm: '確認', close: '閉じる' },
   board: {
-    search: '番号・荷主・本船・Booking で検索', date: '作業日', clearDate: '日付を解除',
-    filters: { all: 'すべて', waiting: '未撮影', shooting: '撮影中', review: '確認待ち', done: '発行済み', damage: '損傷あり' },
-    col: { cut: 'CY CUT', container: '番号', customer: '取引先', ship: '本船・Booking', date: '作業日', progress: '写真', status: '状態' },
-    status: { waiting: '未撮影', shooting: '撮影中', review: '確認待ち', done: '発行済み', damage: '損傷' },
+    search: '番号・取引先・品名・便名で検索', date: '作業日', clearDate: '日付を解除',
+    filters: { all: 'すべて', waiting: '未着手', shooting: '作業中', review: '確認待ち', done: '発行済み', damage: '異常あり' },
+    col: { cut: '期限', container: '番号', customer: '取引先', cargo: '貨物・便', stage: '工程', status: '状態' },
+    status: { waiting: '未着手', shooting: '作業中', review: '確認待ち', done: '発行済み', damage: '異常' },
     noMatch: '条件に合う作業がありません。', hint: 'コンテナ・取引先を押すと検品画面へ移動します。',
     editName: '担当者名', editContact: '担当者の連絡先', editDate: '作業日',
     empty: '作業がありません', emptyOpen: '進行中の作業はありません', emptyHint: '作業を登録すると、ここに並びます。',
@@ -28,8 +28,8 @@ const ja = {
     deleted: '作業を削除しました。', saved: '保存しました。', saveFailed: '保存できませんでした。通信を確認してもう一度お試しください。',
   },
   create: {
-    customer: '依頼先(荷主・倉庫)', type: '撮影項目', container: 'コンテナ番号', containerPh: '例: TCLU1234567。複数はカンマ区切り', control: '管理番号', controlPh: '例: 入庫番号・注文番号。複数はカンマ区切り',
-    booking: 'Booking No.', vessel: '本船・次航', cut: 'CY CUT', count: '本数', undecided: 'コンテナ番号がまだ決まっていない', undecidedHint: '番号とシール番号は、現場の方が撮影画面から入力します。',
+    customer: '依頼先(荷主・倉庫)', type: '業務の流れ', template: '撮影項目', container: 'コンテナ番号', containerPh: '例: TCLU1234567。複数はカンマ区切り', control: '管理番号', controlPh: '例: 入庫番号・注文番号。複数はカンマ区切り',
+    cargoName: '品名', cargoQty: '個数(予定)', cargoUnit: '単位', cargoUnitPh: '例: CT、PLT', count: '本数', undecided: 'コンテナ番号がまだ決まっていない', undecidedHint: '番号とシール番号は、現場の方が撮影画面から入力します。',
     badDigit: (n: string) => `${n} はチェックデジットが合いません。番号をご確認ください。`, failed: '登録できませんでした。通信を確認してもう一度お試しください。', requestHead: '依頼文', requestSubject: '【撮影のお願い】',
     plan: '積付計画から引き継ぎ', planClear: '消す', planHint: '仮番号は実際のコンテナ番号に置き換えてください。',
     containerHint: '番号を1つ以上入力してください。', needPhotos: '必要な写真', unit: '枚',
@@ -45,7 +45,7 @@ const ja = {
     blocked: 'この取引先で作成した作業があるため削除できません。', added: '取引先を追加しました。', updated: '取引先を修正しました。', deleted: '取引先を削除しました。',
   },
   reports: { empty: '発行されたレポートがありません', emptyHint: '写真を確認して「レポート発行」を押すと、ここに並びます。', col: { container: '番号', customer: '取引先', type: '作業種別' }, open: 'レポートを見る', done: '損傷なし', damage: '損傷' },
-  preview: { head: '撮影する方に見える内容', type: '撮影項目', customer: '依頼先', carrier: '提出先', needPhotos: '必要な写真', unit: '枚', hint: 'リンクを開くと、この内容と撮影する箇所の図が表示されます。' },
+  preview: { head: '撮影する方に見える内容', type: '業務の流れ', customer: '依頼先', carrier: '提出先', needPhotos: '必要な写真', unit: '枚', hint: 'リンクを開くと、この内容と撮影する箇所の図が表示されます。' },
   review: {
     back: '一覧へ戻る', reviewBack: '写真の確認へ戻る', summary: '写真のそろい具合', rate: 'そろいました', workerHead: '撮影リンク', reminderHead: '催促の文面', reminderSubject: '【再送】撮影のお願い', captured: '撮影完了', missing: '不足', damage: '損傷', unit: '枚',
     publish: 'レポート発行', publishing: '発行中…', viewReport: '発行したレポートを見る', published: 'レポートを発行しました', pdf: 'PDF ダウンロード',

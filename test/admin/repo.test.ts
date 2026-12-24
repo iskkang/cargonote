@@ -1,9 +1,10 @@
 import { createInMemoryAdminRepo } from '../../src/admin/repo';
 
-test('seeds the TSR, TCR and warehouse templates', async () => {
+test('seeds TSR, TCR and one template per warehouse flow', async () => {
   const repo = createInMemoryAdminRepo();
   const routes = (await repo.listTemplates()).map((t) => t.route).sort();
-  expect(routes).toEqual(['TCR', 'TSR', '倉庫']);
+  expect(routes).toHaveLength(8);
+  expect(routes).toEqual(expect.arrayContaining(['TCR', 'TSR', '保管のみ']));
 });
 
 test('seeds at least one customer and some work orders', async () => {

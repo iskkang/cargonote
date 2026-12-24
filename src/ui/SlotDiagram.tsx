@@ -39,6 +39,9 @@ const ART: Record<string, ReactNode> = {
   sealed: <><Frame /><Closed side="l" /><Closed side="r" /><circle cx="73" cy="46" r="7" fill="none" stroke={T} strokeWidth={2.4} /></>,
   seal: <><path d="M44 8v66M76 8v66" {...L} strokeWidth={5} stroke={C.lineStrong} /><path d="M44 30h32v10H44z" {...L} fill="#fff" /><path d="M60 26v24" {...L} strokeWidth={4} /><rect x="42" y="50" width="36" height="15" fill={T} /><path d="M47 57.500h26" stroke="#fff" strokeWidth={3} strokeDasharray="3 2" /></>,
   csc: <><rect x="28" y="14" width="64" height="52" fill="#fff" stroke={K} strokeWidth={2} /><rect x="33" y="19" width="54" height="9" fill={T} /><path d="M35 36h50M35 43h50M35 50h34M35 57h42" {...L} strokeWidth={1.3} /><circle cx="31.5" cy="17.5" r="1.2" fill={K} /><circle cx="88.5" cy="62.5" r="1.2" fill={K} /></>,
+  dv_closed: <><Frame /><Closed side="l" /><Closed side="r" /></>,
+  dv_open: <><Frame><FullLoad /><rect x="33" y="13" width="54" height="54" fill="none" stroke={T} strokeWidth={3} /></Frame><OpenL /><OpenR no={false} /></>,
+  dv_empty: <><Frame><path d="M34 67l12-8h28l12 8z" fill={T} /><Inside /></Frame><OpenL /><OpenR no={false} /></>,
   wh_arrival: <><path d="M36 24l24-10 24 10v30L60 66 36 54z" {...L} fill="#fff" /><path d="M36 24l24 10 24-10M60 34v32" {...L} /><path d="M42 41l12 5v7l-12-5z" fill={T} /><path d="M26 72h68" {...L} strokeWidth={1.2} /></>,
   wh_quantity: <>{[0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => box(37 + c * 15.5, 13 + r * 15.5, 15, 15, `q${r}${c}`)))}<Pallet /><path d="M91 13v46M88 13h6M88 59h6M37 7h46M37 4v6M83 4v6" stroke={T} strokeWidth={2} /></>,
   wh_label: <><rect x="26" y="10" width="68" height="58" fill="#fff" stroke={K} strokeWidth={2} /><rect x="38" y="22" width="44" height="32" fill="#fff" stroke={T} strokeWidth={2.6} /><path d="M44 30h32M44 37h22M44 46h28" {...L} /></>,
@@ -46,6 +49,8 @@ const ART: Record<string, ReactNode> = {
   wh_out: <>{[0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => box(37 + c * 15.5, 13 + r * 15.5, 15, 15, `o${r}${c}`)))}<Pallet /><path d="M37 21h46M37 36h46M37 51h46" stroke={T} strokeWidth={3} /></>,
   wh_loaded: <><rect x="16" y="14" width="66" height="44" fill="#fff" stroke={K} strokeWidth={2} /><path d="M82 28h14l8 12v18H82z" {...L} fill="#fff" /><circle cx="32" cy="62" r="6" fill="#fff" stroke={K} strokeWidth={2} /><circle cx="92" cy="62" r="6" fill="#fff" stroke={K} strokeWidth={2} />{box(21, 37, 17, 17)}{box(40, 37, 17, 17)}{box(59, 37, 17, 17)}<path d="M20 33l58 6" stroke={T} strokeWidth={3} /></>,
 };
+
+ART.dv_seal = ART.seal;
 
 export function SlotDiagram({ slotKey, width = 120, title }: { slotKey: string; width?: number | string; title?: string }) {
   const art = ART[slotKey];

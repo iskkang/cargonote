@@ -16,6 +16,9 @@ import { SlotDiagram } from '../ui/SlotDiagram';
 import { RequestMessage } from '../ui/RequestMessage';
 import { buildReminder } from '../domain/requestText';
 import { kindOf } from '../domain/workKind';
+import { checkResults, flowOf, slotsOf } from '../domain/flows';
+import { cargoText } from '../domain/viewer';
+import { CheckTable, takenAt } from '../ui/CheckTable';
 import { cutText, shortDate } from '../domain/cut';
 import { C, FONT } from '../ui/tokens';
 
@@ -99,14 +102,18 @@ export function ReviewPanel({
   const damagePhotos = review.containers.flatMap((c) => c.photos.filter((p) => p.slotKey === DAMAGE_SLOT));
   const damageCount = damagePhotos.length;
   const kind = kindOf(review.template);
+  const flow = flowOf(review.template);
+  const expectedQty = review.containers.length === 1 ? review.order.cargoQty ?? null : null;
+  const results = review.containers.map((c) => ({ no: c.container.containerNo, rows: checkResults(flow, c.container.checks, expectedQty) })).filter((x) => x.rows.length);
+  const ngCount = results.reduce((n, x) => n + x.rows.filter((r) => r.ng).length, 0);
   const o = review.order;
   const facts = ([
-    ['依頼先', review.customer?.name ?? ''], ['撮影項目', review.template.route ?? ''], [t.create.booking, o.bookingNo ?? ''], [t.create.vessel, o.vessel ?? ''],
-    [t.create.cut, o.cutDate ? `${shortDate(o.cutDate)}${o.status === 'published' ? '' : ` ${cutText(o.cutDate)}`}` : ''], [t.board.editDate, o.workDate ? shortDate(o.workDate) : ''],
-  ] as [string, string][]).filter(([, v]) => v);
+    ['依頼先', review.customer?.name ?? ''], ['業務', flow.key === 'vanning' ? `${flow.label}(${review.template.route ?? ''})` : flow.label], ['貨物', cargoText(o) ?? ''], [flow.reference, o.bookingNo ?? ''], [flow.carrier ?? '', o.vessel ?? ''],
+    [flow.deadline, o.cutDate ? `${shortDate(o.cutDate)}${o.status === 'published' ? '' : ` ${cutText(o.cutDate)}`}` : ''], [t.board.editDate, o.workDate ? shortDate(o.workDate) : ''],
+  ] as [string, string][]).filter(([k, v]) => k && v);
   const workerLink = workerToken ? `${location.origin}/c/${workerToken}` : null;
   const reminder = workerLink ? buildReminder({
-    company: review.customer?.name ?? '', person: o.assigneeName, kind, nos: review.containers.map((c) => c.container.containerNo), requiredCount: req,
+    company: review.customer?.name ?? '', person: o.assigneeName, kind, flow, cargo: cargoText(o), nos: review.containers.map((c) => c.container.containerNo), requiredCount: req,
     bookingNo: o.bookingNo ?? null, vessel: o.vessel ?? null, cutDate: o.cutDate ?? null, warning: null, link: workerLink,
   }, missing) : '';
   const thumbList = review.containers.flatMap((c) => c.photos.map((p) => p.thumbPath && urls[p.thumbPath]).filter(Boolean) as string[]);
@@ -183,6 +190,7 @@ export function ReviewPanel({
                 {thumbList.slice(0, 6).map((u, i) => <img key={i} src={u} alt="" style={sx.reportThumb} />)}
               </div>
             )}
+            {results.map((x) => <div key={x.no} style={{ marginTop: 14 }}>{results.length > 1 && <div style={{ fontWeight: 700, marginBottom: 6 }}>{x.no}</div>}<CheckTable rows={x.rows} showStage /></div>)}
             <div style={sx.chainRow}>
               <span style={{ fontSize: 12, color: C.text }}>{review.customer?.name ?? ''}</span>
               <span style={{ fontSize: 12, color: C.teal, fontWeight: 700 }}>{t.review.locked}</span>
@@ -219,8 +227,12 @@ export function ReviewPanel({
                 </Button>
               </div>
               <AiReviewCard result={ai[container.id]} t={t} />
+              {flow.stages.map((st) => (
+                <div key={st.key} style={{ marginBottom: 18 }}>
+                {flow.stages.length > 1 && <div style={sx.stageHead}>{st.label}</div>}
+                <CheckTable rows={checkResults({ ...flow, stages: [st] }, container.checks, expectedQty)} />
               <div style={sx.grid}>
-                {slots.map((slot, i) => {
+                {slotsOf(st, slots).map((slot, i) => {
                   const photo = photos.find((p) => p.slotKey === slot.key);
                   const url = photo?.thumbPath ? urls[photo.thumbPath] : undefined;
                   const large = (photo?.displayPath && urls[photo.displayPath]) || url;
@@ -234,11 +246,14 @@ export function ReviewPanel({
                         <span style={sx.pnum}>{String(i + 1).padStart(2, '0')}</span>
                       </div>
                       <div style={sx.plabel}>{slotLabel(slot.key, slot.label)}</div>
+                      {photo?.capturedAt && <div style={{ fontSize: 11.5, color: C.text, marginBottom: 4 }}>{takenAt(photo.capturedAt)}</div>}
                       <Badge tone={done ? 'positive' : 'negative'}>{done ? t.review.captured2 : t.review.missing2}</Badge>
                     </div>
                   );
                 })}
               </div>
+                </div>
+              ))}
             </div>
           ))}
 
@@ -270,6 +285,7 @@ export function ReviewPanel({
           <SumRow label={t.review.captured} value={`${cap}${t.review.unit}`} dot={C.positive} />
           <SumRow label={t.review.missing} value={`${missing}${t.review.unit}`} dot={missing ? C.negative : C.muted} />
           <SumRow label={t.review.damage} value={`${damageCount}${t.review.unit}`} dot={damageCount ? C.negative : C.muted} />
+          {flow.stages.some((x) => x.checks.length) && <SumRow label="検品の異常" value={`${ngCount}件`} dot={ngCount ? C.negative : C.muted} />}
           {publishedToken ? (
             <>
               <Button onClick={() => setShowReport(true)} style={{ width: '100%', marginTop: 14 }}>
@@ -371,6 +387,7 @@ function AiReviewCard({ result, t }: { result: AiReview | 'loading' | 'error' | 
 }
 
 const sx = {
+  stageHead: { fontSize: 15, fontWeight: 700, borderBottom: `1px solid ${C.lineStrong}`, paddingBottom: 5, marginBottom: 10 } as const,
   facts: { display: 'flex', flexWrap: 'wrap' as const, gap: '8px 28px', margin: '0 0 20px', padding: '12px 16px', background: C.white, border: `1px solid ${C.line}` } as const,
   factK: { fontSize: 12, color: C.text } as const,
   factV: { margin: '2px 0 0', fontSize: 14, fontWeight: 700 } as const,

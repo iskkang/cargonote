@@ -1,5 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { createInMemoryAdminRepo } from '../../src/admin/repo';
+import { createInMemoryWorkerClient } from '../../src/worker/workerClient';
 import { WorkerCapture } from '../../src/worker/WorkerCapture';
 
 function renderAt(token: string) {
@@ -71,7 +73,7 @@ test('worker enters container and seal numbers', async () => {
       template: { id: 't1', name: 'x', carrier: null, route: '輸出', anchorType: 'container_no', minCount: 0, warningText: null, rules: {}, requiredPhotos: [] },
       containers: [{ id: 'c1', containerNo: '番号未定', sealNo: null }],
     }),
-    listPhotos: async () => [], updateContainer: async (...a: unknown[]) => { saved.push(a); },
+    listPhotos: async () => [], updateContainer: async (...a: unknown[]) => { saved.push(a); }, saveChecks: async () => {},
   };
   render(
     <MemoryRouter initialEntries={['/c/tok']}>
@@ -85,4 +87,28 @@ test('worker enters container and seal numbers', async () => {
   fireEvent.click(screen.getByRole('button', { name: '番号を保存' }));
   expect(await screen.findByText('保存しました。')).toBeInTheDocument();
   expect(saved).toEqual([['tok', 'c1', { containerNo: 'SMPU1002340', sealNo: 'SL1' }]]);
+});
+
+test('staged job: pick a stage, record checks, and only that stage is asked for at submission', async () => {
+  const repo = createInMemoryAdminRepo();
+  const { order, workerToken } = await repo.createWorkOrder({ customerId: 'cust-mtl', templateId: 'tpl-export_air', containerNos: ['IN-1'], workDate: null, assigneeName: '', assigneeContact: '', cargoQty: 12, cargoUnit: 'CT' });
+  render(
+    <MemoryRouter initialEntries={[`/c/${workerToken}`]}>
+      <Routes><Route path="/c/:token" element={<WorkerCapture client={createInMemoryWorkerClient(repo)} />} /></Routes>
+    </MemoryRouter>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: /入荷検品/ }));
+  expect(screen.queryByText('トラック積込後')).toBeNull();
+  fireEvent.change(screen.getByLabelText(/実際の個数/), { target: { value: '11' } });
+  expect(screen.getByRole('alert').textContent).toContain('予定より 1 不足です');
+  fireEvent.click(screen.getAllByRole('button', { name: '異常あり' })[1]);
+  fireEvent.click(screen.getByRole('button', { name: 'つぶれ' }));
+  expect(screen.getByText(/異常のある箇所の接写/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('外装の状態の内容'), { target: { value: '角つぶれ' } });
+  fireEvent.click(screen.getByRole('button', { name: '検品結果を保存' }));
+  expect(await screen.findByText('保存しました。')).toBeInTheDocument();
+  const s = (await repo.listWorkOrderSummaries()).find((x) => x.order.id === order.id)!;
+  expect(s.progress.ngCount).toBe(2);
+  fireEvent.click(screen.getByRole('button', { name: '提出前の確認' }));
+  expect(screen.getByText('写真が3枚、検品項目が2件 残っています')).toBeInTheDocument();
 });

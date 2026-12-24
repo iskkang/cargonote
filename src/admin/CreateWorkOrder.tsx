@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { iso6346Valid } from '../domain/iso6346';
 import { buildRequest } from '../domain/requestText';
-import { KIND_LABEL, kindOf, pendingNos, type WorkKind } from '../domain/workKind';
+import { FLOWS, FLOW_ORDER, GROUP_LABEL, flowOf, type FlowGroup, type FlowKey } from '../domain/flows';
+import { cargoText } from '../domain/viewer';
+import { kindOf, pendingNos, type WorkKind } from '../domain/workKind';
 import { RequestMessage } from '../ui/RequestMessage';
 import { QRCodeSVG } from 'qrcode.react';
 import type { AdminRepo } from './repo';
@@ -14,10 +16,10 @@ import { C, FONT } from '../ui/tokens';
 import { ShareLinkBar } from '../ui/ShareLinkBar';
 import type { WorkOrderPreviewData } from './WorkOrderPreview';
 
-export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewChange, onDone, plan, onClearPlan, defaultKind = 'container' }: {
+export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewChange, onDone, plan, onClearPlan, defaultFlow }: {
   repo: AdminRepo; onCreated?: () => void; onManageCustomers?: () => void;
   onPreviewChange?: (p: WorkOrderPreviewData) => void; onDone?: () => void;
-  defaultKind?: WorkKind; plan?: LoadPlan | null; onClearPlan?: () => void;
+  defaultFlow?: FlowKey; plan?: LoadPlan | null; onClearPlan?: () => void;
 }) {
   const t = useT();
   const toast = useToast();
@@ -31,7 +33,9 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
   const [assigneeContact, setAssigneeContact] = useState('');
   const [assigneeEmail, setAssigneeEmail] = useState('');
   const [created, setCreated] = useState<{ containerNo: string; customer: string; route: string | null; requiredCount: number; link: string; request: string; email: string } | null>(null);
-  const [kind, setKind] = useState<WorkKind>(defaultKind);
+  const [cargoName, setCargoName] = useState('');
+  const [cargoQty, setCargoQty] = useState('');
+  const [cargoUnit, setCargoUnit] = useState('');
   const [bookingNo, setBookingNo] = useState('');
   const [vessel, setVessel] = useState('');
   const [cutDate, setCutDate] = useState('');
@@ -43,15 +47,19 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
 
   useEffect(() => {
     repo.listCustomers().then((c) => { setCustomers(c); setCustomerId(c[0]?.id ?? ''); prefill(c[0]); setReady(true); });
-    repo.listTemplates().then((tp) => { setTemplates(tp); setTemplateId(firstOf(tp, defaultKind)); });
+    repo.listTemplates().then((tp) => { setTemplates(tp); setTemplateId(firstOf(tp, defaultFlow)); });
   }, [repo]);
 
-  // 一般輸出向けがあればそれを初期値にする。
-  function firstOf(list: WorkTypeTemplate[], k: WorkKind) {
-    const mine = list.filter((x) => kindOf(x) === k);
-    return (mine.find((x) => x.route === '輸出') ?? mine[0])?.id ?? '';
+  const sorted = [...templates].sort((a, b) => FLOW_ORDER.indexOf(flowOf(a).key) - FLOW_ORDER.indexOf(flowOf(b).key));
+  const current = templates.find((x) => x.id === templateId);
+  const flow = current ? flowOf(current) : null;
+  const kind: WorkKind = kindOf(current);
+  // バンニングのみの場合は、一般輸出向けがあればそれを初期値にする。
+  function firstOf(list: WorkTypeTemplate[], key?: FlowKey, group?: FlowGroup) {
+    const byFlow = [...list].sort((a, b) => FLOW_ORDER.indexOf(flowOf(a).key) - FLOW_ORDER.indexOf(flowOf(b).key));
+    const mine = byFlow.filter((x) => (key ? flowOf(x).key === key : group ? flowOf(x).group === group : true));
+    return (mine.find((x) => key === 'vanning' && x.route === '輸出') ?? mine[0] ?? byFlow[0])?.id ?? '';
   }
-  function pickKind(k: WorkKind) { setKind(k); setTemplateId(firstOf(templates, k)); }
 
   // Selecting a customer pulls its registered contact into the assignee fields.
   function prefill(c?: Customer) {
@@ -78,10 +86,11 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
       route: tpl?.route ?? null, carrier: tpl?.carrier ?? null,
       containerNos: numbers(),
       requiredCount: required, slotKeys: tpl?.requiredPhotos.filter((s) => s.required).map((s) => s.key) ?? [],
-      ...(kind === 'container' ? { bookingNo, vessel, cutDate } : { bookingNo: '', vessel: '', cutDate: '' }),
+      bookingNo, vessel, cutDate, flow: tpl ? flowOf(tpl) : null, cargo: cargoText(cargo) ?? '',
     });
-  }, [onPreviewChange, customers, templates, customerId, templateId, containerNo, undecided, count, kind, bookingNo, vessel, cutDate]);
+  }, [onPreviewChange, customers, templates, customerId, templateId, containerNo, undecided, count, bookingNo, vessel, cutDate, cargoName, cargoQty, cargoUnit]);
 
+  const cargo = { cargoName: cargoName.trim() || null, cargoQty: /^\d+$/.test(cargoQty) ? Number(cargoQty) : null, cargoUnit: cargoUnit.trim() || null };
   function numbers(): string[] {
     if (kind === 'container' && undecided) return pendingNos(count);
     return containerNo.split(/[,、\n]/).map((s) => s.trim()).filter(Boolean).map((s) => (kind === 'container' && /^[a-z]{4}[\s-]?\d{6}[\s-]?\d$/i.test(s) ? s.replace(/[\s-]/g, '').toUpperCase() : s));
@@ -92,16 +101,16 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
   const selectedTpl = templates.find((tp) => tp.id === templateId);
   const requiredSlots = selectedTpl ? selectedTpl.requiredPhotos.filter((s) => s.required) : [];
 
-  function reset() { setCreated(null); setContainerNo(''); prefill(customers.find((x) => x.id === customerId)); setWorkDate(''); setBookingNo(''); setVessel(''); setCutDate(''); setUndecided(false); setCount(1); }
+  function reset() { setCreated(null); setContainerNo(''); prefill(customers.find((x) => x.id === customerId)); setWorkDate(''); setBookingNo(''); setVessel(''); setCutDate(''); setUndecided(false); setCount(1); setCargoName(''); setCargoQty(''); setCargoUnit(''); }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
     setBusy(true); setError(null);
-    const ship = kind === 'container' ? { bookingNo: bookingNo.trim() || null, vessel: vessel.trim() || null, cutDate: cutDate || null } : { bookingNo: null, vessel: null, cutDate: null };
+    const ship = { bookingNo: bookingNo.trim() || null, vessel: flow?.carrier ? vessel.trim() || null : null, cutDate: cutDate || null };
     let workerToken: string;
     try { ({ workerToken } = await repo.createWorkOrder({
-      ...(ship.bookingNo || ship.vessel || ship.cutDate ? ship : {}),
+      ...(ship.bookingNo || ship.vessel || ship.cutDate ? ship : {}), ...(cargo.cargoName || cargo.cargoQty != null ? cargo : {}),
       customerId, templateId, containerNos, workDate: workDate || null, assigneeName, assigneeContact, assigneeEmail: assigneeEmail || null,
       plannedContainerType: plan?.containerLabel ?? null, plannedContainerCount: plan?.containerCount ?? null,
     })); } catch { setError(t.create.failed); return; } finally { setBusy(false); }
@@ -114,7 +123,7 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
       route: tpl?.route ?? null,
       requiredCount: tpl ? (tpl.requiredPhotos.filter((s) => s.required).length || tpl.minCount) : 0,
       link, email: assigneeEmail,
-      request: buildRequest({ company: customer, person: assigneeName || null, kind, nos: containerNos, requiredCount: requiredSlots.length || (tpl?.minCount ?? 0), ...ship, warning: tpl?.warningText ?? null, link }),
+      request: buildRequest({ company: customer, person: assigneeName || null, kind, flow: flowOf(current), cargo: cargoText(cargo), nos: containerNos, requiredCount: requiredSlots.length || (tpl?.minCount ?? 0), ...ship, warning: tpl?.warningText ?? null, link }),
     });
     onCreated?.();
     toast(t.create.issued, 'positive');
@@ -148,8 +157,8 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
   return (
     <form onSubmit={submit} style={{ maxWidth: 560 }}>
       <div role="group" aria-label="作業の種類" style={crd.kinds}>
-        {(['container', 'warehouse'] as const).map((k) => (
-          <button key={k} type="button" aria-pressed={kind === k} onClick={() => pickKind(k)} style={{ ...crd.kind, ...(kind === k ? crd.kindOn : {}) }}>{KIND_LABEL[k]}</button>
+        {(['export', 'import', 'storage'] as const).filter((g) => templates.some((x) => flowOf(x).group === g)).map((k) => (
+          <button key={k} type="button" aria-pressed={flow?.group === k} onClick={() => setTemplateId(firstOf(templates, undefined, k))} style={{ ...crd.kind, ...(flow?.group === k ? crd.kindOn : {}) }}>{GROUP_LABEL[k]}</button>
         ))}
       </div>
       {plan && (
@@ -174,20 +183,32 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
         </Field>
       )}
 
-      <Field label={t.create.type}>
-        <div style={crd.chips}>
-          {templates.filter((tp) => kindOf(tp) === kind).map((tp) => (
-            <button key={tp.id} type="button" onClick={() => setTemplateId(tp.id)}
-              style={{ ...crd.chip, ...(tp.id === templateId ? crd.chipActive : {}) }}>{tp.name}</button>
+      {flow && (
+        <div role="group" aria-label={t.create.type} style={{ marginBottom: 16 }}>
+          <div style={crd.miniLabel}>{t.create.type}</div>
+          {FLOW_ORDER.filter((k) => FLOWS[k].group === flow.group && sorted.some((x) => flowOf(x).key === k)).map((k) => (
+            <button key={k} type="button" aria-pressed={flow.key === k} onClick={() => setTemplateId(firstOf(templates, k))} style={{ ...crd.flow, ...(flow.key === k ? crd.flowOn : {}) }}>
+              <b>{FLOWS[k].label}</b><span style={{ fontSize: 13, color: C.text }}>{FLOWS[k].stages.map((x) => x.label).join(' → ')}</span>
+            </button>
           ))}
+          {flow.key === 'vanning' && (
+            <div style={{ marginTop: 10 }}><div style={crd.miniLabel}>{t.create.template}</div><div style={crd.chips}>
+              {sorted.filter((x) => flowOf(x).key === 'vanning').map((tp) => (
+                <button key={tp.id} type="button" aria-pressed={tp.id === templateId} onClick={() => setTemplateId(tp.id)} style={{ ...crd.chip, ...(tp.id === templateId ? crd.chipActive : {}) }}>{tp.name}</button>
+              ))}
+            </div></div>
+          )}
         </div>
-      </Field>
+      )}
 
-      {kind === 'container' && (
+      {flow && (
         <div style={crd.two}>
-          <Field label={t.create.booking}><input style={inputStyle} value={bookingNo} onChange={(e) => setBookingNo(e.target.value)} /></Field>
-          <Field label={t.create.cut}><input type="date" style={inputStyle} value={cutDate} onChange={(e) => setCutDate(e.target.value)} /></Field>
-          <Field label={t.create.vessel}><input style={inputStyle} value={vessel} onChange={(e) => setVessel(e.target.value)} /></Field>
+          <Field label={flow.reference}><input style={inputStyle} value={bookingNo} onChange={(e) => setBookingNo(e.target.value)} /></Field>
+          <Field label={flow.deadline}><input type="date" style={inputStyle} value={cutDate} onChange={(e) => setCutDate(e.target.value)} /></Field>
+          {flow.carrier && <Field label={flow.carrier}><input style={inputStyle} value={vessel} onChange={(e) => setVessel(e.target.value)} /></Field>}
+          <Field label={t.create.cargoName}><input style={inputStyle} value={cargoName} onChange={(e) => setCargoName(e.target.value)} /></Field>
+          <Field label={t.create.cargoQty}><input inputMode="numeric" style={inputStyle} value={cargoQty} onChange={(e) => setCargoQty(e.target.value.replace(/[^\d]/g, '').slice(0, 7))} /></Field>
+          <Field label={t.create.cargoUnit}><input style={inputStyle} value={cargoUnit} placeholder={t.create.cargoUnitPh} onChange={(e) => setCargoUnit(e.target.value)} /></Field>
         </div>
       )}
       {!(kind === 'container' && undecided) && (
@@ -228,6 +249,8 @@ const crd = {
   two: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0 16px' } as const,
   split: { display: 'flex', gap: 20, flexWrap: 'wrap' as const, alignItems: 'flex-start', marginTop: 20, paddingTop: 18, borderTop: `1px solid ${C.line}` } as const,
   qrBox: { textAlign: 'center' as const, fontFamily: FONT.sans } as const,
+  flow: { display: 'flex', flexDirection: 'column' as const, gap: 3, width: '100%', textAlign: 'left' as const, padding: '10px 12px', marginBottom: 6, border: `1px solid ${C.lineStrong}`, borderRadius: 4, background: C.white, color: C.textStrong, fontFamily: FONT.sans, fontSize: 14, cursor: 'pointer' } as const,
+  flowOn: { background: C.tealTint, border: `1px solid ${C.teal}` } as const,
   chips: { display: 'flex', flexWrap: 'wrap' as const, gap: 6 } as const,
   chip: { fontFamily: FONT.sans, fontSize: 13, padding: '8px 12px', borderRadius: 4, border: `1px solid ${C.lineStrong}`, background: C.white, color: C.textStrong, cursor: 'pointer', textAlign: 'left' as const } as const,
   chipActive: { background: C.tealTint, border: `1px solid ${C.teal}`, fontWeight: 700 } as const,

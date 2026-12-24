@@ -8,7 +8,8 @@ import { CustomerManager } from './CustomerManager';
 import { ReportsList } from './ReportsList';
 import { LoadCalculator } from './LoadCalculator';
 import type { LoadPlan } from './loadPlan';
-import type { WorkKind } from '../domain/workKind';
+import type { FlowKey } from '../domain/flows';
+import { StockList } from './StockList';
 import { AdminSidebar, type AdminView } from './AdminSidebar';
 import { WorkOrderPreview, type WorkOrderPreviewData } from './WorkOrderPreview';
 import { AdminLangProvider, useT } from './i18n';
@@ -32,15 +33,15 @@ function AdminConsoleInner({ repo }: { repo: AdminRepo }) {
     defaultAuthDeps.getSession().then((s) => setEmail(s?.user?.email ?? null)).catch(() => {});
   }, []);
 
-  const [newKind, setNewKind] = useState<WorkKind>('container');
-  function startNew() { setNewKind(view === 'warehouse' ? 'warehouse' : 'container'); select('new'); }
+  const [newKind, setNewKind] = useState<FlowKey | undefined>();
+  function startNew() { setNewKind(view === 'import' ? 'import_fcl' : undefined); select('new'); }
   function select(v: AdminView) { setView(v); setSelectedId(null); setReportId(null); setNavOpen(false); }
 
-  const isBoard = view === 'home' || view === 'container' || view === 'warehouse';
+  const isBoard = view === 'home' || view === 'export' || view === 'import' || view === 'stock';
   const inDetail = (isBoard && !!selectedId) || (view === 'reports' && !!reportId);
   const title = inDetail ? (isBoard ? t.titles.review : t.titles.report)
     : view === 'load' ? t.load.title
-    : t.titles[view as 'home' | 'new' | 'container' | 'warehouse' | 'customers' | 'reports'];
+    : t.titles[view as 'home' | 'new' | 'export' | 'import' | 'stock' | 'customers' | 'reports'];
   const sub = inDetail ? '' : view === 'load' ? t.load.sub : (t.subs[view as keyof typeof t.subs] ?? '');
   const showNew = isBoard && !inDetail;
 
@@ -70,20 +71,21 @@ function AdminConsoleInner({ repo }: { repo: AdminRepo }) {
               <Card><CreateWorkOrder repo={repo} onPreviewChange={setPreview}
                 plan={loadPlan} onClearPlan={() => setLoadPlan(null)}
                 onManageCustomers={() => setView('customers')}
-                defaultKind={newKind}
+                defaultFlow={newKind}
                 onDone={() => select('home')}
                 onCreated={() => { setRefreshKey((k) => k + 1); setLoadPlan(null); }} /></Card>
-              <WorkOrderPreview data={preview ?? { customerName: '', route: null, carrier: null, containerNos: [], requiredCount: 0, slotKeys: [], bookingNo: '', vessel: '', cutDate: '' }} />
+              <WorkOrderPreview data={preview ?? { customerName: '', route: null, carrier: null, containerNos: [], requiredCount: 0, slotKeys: [], bookingNo: '', vessel: '', cutDate: '', cargo: '', flow: null }} />
             </div>
           )}
 
           {isBoard && (selectedId
             ? <ReviewPanel workOrderId={selectedId} repo={repo} onBack={() => { setSelectedId(null); setRefreshKey((k) => k + 1); }} />
+            : view === 'stock' ? <StockList repo={repo} onSelect={setSelectedId} />
             : <div style={{ marginTop: 4 }}><WorkOrderBoard key={`${view}-${refreshKey}`} repo={repo} onSelect={setSelectedId} onNew={startNew}
-                openOnly={view === 'home'} kind={view === 'home' ? undefined : view} /></div>
+                openOnly={view === 'home'} group={view === 'home' ? undefined : view} /></div>
           )}
 
-          {view === 'load' && <div style={{ marginTop: 4 }}><LoadCalculator onCreateJob={(p) => { setLoadPlan(p); setNewKind('container'); select('new'); }} /></div>}
+          {view === 'load' && <div style={{ marginTop: 4 }}><LoadCalculator onCreateJob={(p) => { setLoadPlan(p); setNewKind('vanning'); select('new'); }} /></div>}
 
           {view === 'customers' && <div style={{ marginTop: 4 }}><CustomerManager repo={repo} /></div>}
 

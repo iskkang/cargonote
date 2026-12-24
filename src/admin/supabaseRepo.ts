@@ -2,6 +2,7 @@ import type { AdminRepo, NewPhoto, NewWorkOrder } from './repo';
 import type { DbPort } from './db';
 import { parseTemplate, type RawTemplateRow } from '../domain/template';
 import { rowToContainer, rowToCustomer, rowToPhoto, rowToWorkOrder } from './supabaseMappers';
+import { flowOf, progressOf } from '../domain/flows';
 import { kindOf } from '../domain/workKind';
 import { randomToken } from './token';
 import type { WorkOrderReview } from '../domain/review';
@@ -10,11 +11,14 @@ import type { ViewerManifest } from '../domain/viewer';
 import { supabase } from '../lib/supabase';
 
 /** 船積み情報の列。未入力なら送らない(列が無い環境でも作業を作れるようにするため)。 */
-function shipping(i: { bookingNo?: string | null; vessel?: string | null; cutDate?: string | null }) {
+function shipping(i: Pick<NewWorkOrder, 'bookingNo' | 'vessel' | 'cutDate' | 'cargoName' | 'cargoQty' | 'cargoUnit'>) {
   const out: Record<string, unknown> = {};
   if (i.bookingNo !== undefined) out.booking_no = i.bookingNo;
   if (i.vessel !== undefined) out.vessel = i.vessel;
   if (i.cutDate !== undefined) out.cut_date = i.cutDate;
+  if (i.cargoName !== undefined) out.cargo_name = i.cargoName;
+  if (i.cargoQty !== undefined) out.cargo_qty = i.cargoQty;
+  if (i.cargoUnit !== undefined) out.cargo_unit = i.cargoUnit;
   return out;
 }
 
@@ -73,7 +77,7 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
         const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => `${p.containerId}:${p.slotKey}`));
         const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT).length;
         const containerNo = conts.length ? conts[0].containerNo + (conts.length > 1 ? ` ほか${conts.length - 1}件` : '') : '—';
-        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), containerNo, requiredCount: required, capturedCount: captured.size, damageCount };
+        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, conts, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount };
       });
     },
     async createWorkOrder(input: NewWorkOrder) {
@@ -127,6 +131,10 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       await db.update('containers', { col: 'id', val: containerId }, {
         ...(input.containerNo ? { container_no: input.containerNo } : {}), seal_no: input.sealNo,
       });
+    },
+    async saveChecks(containerId, checks) {
+      const [row] = await db.select('containers', { col: 'id', val: containerId });
+      await db.update('containers', { col: 'id', val: containerId }, { checks: { ...((row?.checks as object) ?? {}), ...checks } });
     },
     async insertPhoto(p: NewPhoto) {
       await db.insert('photos', {

@@ -1,7 +1,7 @@
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const parse = (ymd: string) => { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d); };
 
-/** 今日から CUT 日までの日数。当日は 0、過ぎていれば負。 */
+/** 今日から期限(CUT・搬入・配送予定日)までの日数。当日は 0、過ぎていれば負。 */
 export function daysUntil(ymd: string, now = new Date()): number {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.round((parse(ymd).getTime() - today.getTime()) / 86400000);
@@ -15,7 +15,7 @@ export function shortDate(ymd: string): string {
 
 export function cutText(ymd: string, now = new Date()): string {
   const n = daysUntil(ymd, now);
-  return n < 0 ? 'CUT 済み' : n === 0 ? '本日 CUT' : n === 1 ? '明日 CUT' : `あと${n}日`;
+  return n < 0 ? '期限を過ぎています' : n === 0 ? '本日' : n === 1 ? '明日' : `あと${n}日`;
 }
 
 /** 写真がそろっていない作業を目立たせる基準: 2日前から。 */

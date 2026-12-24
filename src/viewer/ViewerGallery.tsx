@@ -4,6 +4,7 @@ import type { ViewerClient } from './viewerClient';
 import { getViewerClient } from '../admin/repoFactory';
 import type { ViewerManifest, ViewerContainer, ViewerPhoto } from '../domain/viewer';
 import { PageShell, Brand, Card, Button } from '../ui/kit';
+import { CheckTable, takenAt } from '../ui/CheckTable';
 import { C, R, SH, FONT } from '../ui/tokens';
 import { T, photoLabel, type Lang } from './i18n';
 
@@ -70,31 +71,51 @@ export function ViewerGallery({ client = getViewerClient() }: { client?: ViewerC
           <Brand />
           <div style={sx.heroRight}>
             <div style={sx.heroTitle}>{t.report}</div>
-            <div style={sx.subtitle}>{[manifest.customer, manifest.vessel, manifest.bookingNo].filter(Boolean).join(' / ')}</div>
+            <div style={sx.subtitle}>{[manifest.flowLabel, manifest.customer, manifest.cargo].filter(Boolean).join(' / ')}</div>
           </div>
         </header>
 
         {/* Export bar */}
-        <div style={sx.exportBar}>
+        <div style={sx.exportBar} className="no-print">
           <label style={sx.selAll}>
             <input type="checkbox" checked={allSelected} onChange={toggleAll} />
             {t.selectAll}
           </label>
+          <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button variant="ghost" onClick={() => window.print()}>印刷・PDF 保存</Button>
           <Button onClick={downloadSelected} disabled={selected.size === 0}>
             {t.download}{selected.size ? ` (${selected.size})` : ''}
           </Button>
+          </span>
         </div>
 
         {/* Per-container sections */}
         {manifest.containers.map((c) => (
           <div key={c.containerNo} className="cn-viewer" style={{ marginBottom: 22 }}>
-            <PhotoGrid container={c} selected={selected} onToggle={toggle} lang={lang} />
-            <DetailsPanel container={c} date={manifest.date} customer={manifest.customer} route={manifest.route} booking={manifest.bookingNo} vessel={manifest.vessel} t={t} />
+            <div>{stagesOf(c).map((st) => {
+              const photos = c.photos.filter((p) => (p.stage ?? '') === st);
+              const times = photos.map((p) => p.capturedAt).filter((x): x is string => !!x).sort();
+              return (
+                <section key={st} style={{ marginBottom: 24 }}>
+                  {st && <h2 style={sx.stage}><span>{st}</span>{times[0] && <span style={sx.stageTime}>{takenAt(times[0])}</span>}</h2>}
+                  <CheckTable rows={(c.checks ?? []).filter((r) => r.stage === st)} />
+                  <PhotoGrid container={{ ...c, photos }} selected={selected} onToggle={toggle} lang={lang} />
+                </section>
+              );
+            })}</div>
+            <DetailsPanel container={c} date={manifest.date} customer={manifest.customer} route={manifest.route} booking={manifest.bookingNo} vessel={manifest.vessel} m={manifest} t={t} />
           </div>
         ))}
       </div>
     </PageShell>
   );
+}
+
+/** 工程の順に並べる。工程の情報がない以前のレポートは一まとまりで表示する。 */
+function stagesOf(c: ViewerContainer): string[] {
+  const all = [...(c.checks ?? []).map((r) => r.stage), ...c.photos.map((p) => p.stage ?? '')];
+  const seen = c.photos.map((p) => p.stage ?? '');
+  return [...new Set([...all.filter((s) => !seen.includes(s)), ...seen])].sort((a, b) => all.indexOf(a) - all.indexOf(b)).sort((a, b) => Number(a.startsWith('損傷')) - Number(b.startsWith('損傷')));
 }
 
 function PhotoGrid({ container, selected, onToggle, lang }: {
@@ -128,23 +149,26 @@ function PhotoCard({ photo, containerNo, checked, onToggle, lang }: {
       <div style={sx.tagRow}>
         <span style={sx.tag}>{label}</span>
       </div>
+      {photo.capturedAt && <div style={{ fontFamily: FONT.sans, fontSize: 11.5, color: C.text, marginTop: 3 }}>{takenAt(photo.capturedAt)}</div>}
       {photo.hash && <div style={sx.hashRow} title={`SHA-256 ${photo.hash}`}>照合値 {photo.hash.slice(0, 12)}…</div>}
     </div>
   );
 }
 
-function DetailsPanel({ container, date, customer, route, booking, vessel, t }: {
+function DetailsPanel({ container, date, customer, route, booking, vessel, m, t }: {
+  m: ViewerManifest;
   booking?: string | null; vessel?: string | null; container: ViewerContainer; date: string | null; customer: string | null; route: string | null; t: (typeof T)[Lang];
 }) {
   return (
     <Card style={{ padding: 18 }}>
       <div style={sx.dTitle}>{container.containerNo}</div>
       {container.sealNo && <DRow label="シール番号" value={container.sealNo} />}
-      {booking && <DRow label="Booking No." value={booking} />}
-      {vessel && <DRow label="本船・次航" value={vessel} />}
+      {booking && <DRow label={m.referenceLabel ?? 'Booking No.'} value={booking} />}
+      {vessel && <DRow label={m.carrierLabel ?? '本船・次航'} value={vessel} />}
+      {m.cargo && <DRow label="貨物" value={m.cargo} />}
       <DRow label={t.date} value={date || '—'} />
       <DRow label={t.customer} value={customer || '—'} />
-      <DRow label={t.route} value={route || '—'} />
+      <DRow label={t.route} value={m.flowLabel ?? route ?? '—'} />
       <DRow label={t.photos} value={`${container.photos.length}${t.unit ? t.unit : ''}`} />
     </Card>
   );
@@ -165,6 +189,8 @@ const sx = {
   heroRight: { textAlign: 'right' as const } as const,
   heroTitle: { fontFamily: FONT.sans, fontWeight: 700, fontSize: 18, color: C.navy } as const,
   subtitle: { fontFamily: FONT.sans, fontSize: 13, color: C.text, marginTop: 4 } as const,
+  stage: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, fontSize: 17, margin: '0 0 10px', paddingBottom: 6, borderBottom: `2px solid ${C.navy}`, fontFamily: FONT.sans } as const,
+  stageTime: { fontSize: 13, fontWeight: 400, color: C.text } as const,
   exportBar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, background: C.white, border: `1px solid ${C.line}`, borderRadius: R.lg, padding: '10px 14px', marginBottom: 18, flexWrap: 'wrap' as const } as const,
   selAll: { display: 'flex', alignItems: 'center', gap: 8, fontFamily: FONT.sans, fontSize: 13, fontWeight: 700, color: C.navy, cursor: 'pointer' } as const,
   grid: { display: 'flex', flexWrap: 'wrap' as const, gap: 12, alignContent: 'flex-start' } as const,
