@@ -37,6 +37,16 @@ export function Brand({ tagline, dark }: { tagline?: string; dark?: boolean }) {
   );
 }
 
+/** 日本語のトップページ用のロゴ。海外の方も開く画面では英字の Brand を使う。 */
+export function BrandKana() {
+  return (
+    <span role="img" aria-label="コンチェック" style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+      <img src="/concheck_mark.png" alt="" style={{ height: 28, width: 'auto', display: 'block' }} />
+      <span aria-hidden="true" style={{ fontFamily: FONT.sans, fontSize: 21, fontWeight: 700, lineHeight: 1, color: C.navy, whiteSpace: 'nowrap' }}>コン<span style={{ color: C.teal }}>チェック</span></span>
+    </span>
+  );
+}
+
 export function Card({ children, dark, style }: { children: ReactNode; dark?: boolean; style?: CSSProperties }) {
   return (
     <section style={{
