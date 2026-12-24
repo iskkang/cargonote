@@ -9,6 +9,7 @@ import { PageShell, Brand, Card, Button } from '../ui/kit';
 import { CheckTable, takenAt } from '../ui/CheckTable';
 import { C, R, SH, FONT } from '../ui/tokens';
 import { T, photoLabel } from './i18n';
+import { verifyPhotos, type Verified } from './verify';
 import { VIEW_LANGS, isViewLang, tr, type ViewLang } from './terms';
 
 async function downloadOne(url: string, name: string) {
@@ -29,6 +30,7 @@ export function ViewerGallery({ client = getViewerClient(), sample }: { client?:
   const { token } = useParams();
   const [manifest, setManifest] = useState<ViewerManifest | null>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'invalid'>('loading');
+  const [checked, setChecked] = useState<Record<string, Verified> | 'busy' | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const asked = new URLSearchParams(useLocation().search).get('lang');
   const [lang, setLang] = useState<ViewLang>(isViewLang(asked) ? asked : 'ja');
@@ -62,6 +64,16 @@ export function ViewerGallery({ client = getViewerClient(), sample }: { client?:
   function toggleAll() {
     setSelected(allSelected ? new Set() : new Set(allPhotos.map((p) => p.displayUrl)));
   }
+  const shown = allPhotos.map((p) => p.displayUrl).filter(Boolean);
+  async function verify() {
+    setChecked('busy');
+    const got = await client.verify!(token ?? '').catch(() => null);
+    setChecked(got ? await verifyPhotos(shown, got) : Object.fromEntries(shown.map((u) => [u, { state: 'unknown' as const }])));
+  }
+  const results = checked && checked !== 'busy' ? checked : null;
+  const states = results ? Object.values(results).map((x) => x.state) : [];
+  const verdict = !results ? null : states.includes('different') ? { ok: false, text: '受信したときと違う写真があります。発行元へご確認ください。' }
+    : states.includes('unknown') ? { ok: null, text: '照合できない写真があります。時間をおいてもう一度お試しください。' } : { ok: true, text: 'すべての写真が、受信したときのままです。' };
   async function downloadSelected() {
     for (const p of allPhotos) {
       if (selected.has(p.displayUrl)) await downloadOne(p.displayUrl, `${p.containerNo}-${p.label || p.slotKey || 'photo'}.jpg`);
@@ -89,12 +101,15 @@ export function ViewerGallery({ client = getViewerClient(), sample }: { client?:
           </label>}
           <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <select aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value as ViewLang)} style={sx.lang}>{VIEW_LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select>
+          {!sample && client.verify && shown.length > 0 && <Button variant="ghost" onClick={verify} disabled={checked === 'busy'}>{L(checked === 'busy' ? '照合中…' : '写真を照合する')}</Button>}
           <Button variant="ghost" onClick={() => window.print()}>{L('印刷・PDF 保存')}</Button>
           {!sample && <Button onClick={downloadSelected} disabled={selected.size === 0}>
             {L(t.download)}{selected.size ? ` (${selected.size})` : ''}
           </Button>}
           </span>
         </div>
+
+        {verdict && <div role="status" style={{ ...sx.verdict, borderLeftColor: verdict.ok ? C.positive : verdict.ok === false ? C.negative : C.caution }}>{L(verdict.text)}</div>}
 
         {/* Per-container sections */}
         {manifest.containers.map((c) => (
@@ -106,7 +121,7 @@ export function ViewerGallery({ client = getViewerClient(), sample }: { client?:
                 <section key={st} style={{ marginBottom: 24 }}>
                   {st && <h2 style={sx.stage}><span>{L(st)}</span>{times[0] && <span style={sx.stageTime}>{takenAt(times[0])}</span>}</h2>}
                   <CheckTable rows={(c.checks ?? []).filter((r) => r.stage === st).map((r) => ({ ...r, label: L(r.label), value: L(r.value) }))} />
-                  <PhotoGrid container={{ ...c, photos }} selected={selected} onToggle={toggle} lang={lang} />
+                  <PhotoGrid container={{ ...c, photos }} selected={selected} onToggle={toggle} lang={lang} results={results} />
                 </section>
               );
             })}</div>
@@ -125,20 +140,22 @@ function stagesOf(c: ViewerContainer): string[] {
   return [...new Set([...all.filter((s) => !seen.includes(s)), ...seen])].sort((a, b) => all.indexOf(a) - all.indexOf(b)).sort((a, b) => Number(a.startsWith('損傷')) - Number(b.startsWith('損傷')));
 }
 
-function PhotoGrid({ container, selected, onToggle, lang }: {
+function PhotoGrid({ container, selected, onToggle, lang, results }: {
+  results: Record<string, Verified> | null;
   container: ViewerContainer; selected: Set<string>; onToggle: (k: string) => void; lang: ViewLang;
 }) {
   return (
     <div style={sx.grid}>
       {container.photos.map((p, i) => (
         <PhotoCard key={`${p.slotKey}-${i}`} photo={p} containerNo={container.containerNo}
-          checked={selected.has(p.displayUrl)} onToggle={() => onToggle(p.displayUrl)} lang={lang} />
+          checked={selected.has(p.displayUrl)} onToggle={() => onToggle(p.displayUrl)} lang={lang} result={results?.[p.displayUrl]} />
       ))}
     </div>
   );
 }
 
-function PhotoCard({ photo, containerNo, checked, onToggle, lang }: {
+function PhotoCard({ photo, containerNo, checked, onToggle, lang, result }: {
+  result?: Verified;
   photo: ViewerPhoto; containerNo: string; checked: boolean; onToggle: () => void; lang: ViewLang;
 }) {
   const label = tr(lang, photoLabel(photo.slotKey, photo.label, 'ja'));
@@ -159,6 +176,8 @@ function PhotoCard({ photo, containerNo, checked, onToggle, lang }: {
         <span style={sx.tag}>{label}</span>
       </div>
       {photo.capturedAt && <div style={{ fontFamily: FONT.sans, fontSize: 11.5, color: C.text, marginTop: 3 }}>{takenAt(photo.capturedAt)}</div>}
+      {result?.state === 'same' && <div style={{ ...sx.result, color: C.positive }}>{tr(lang, '受信時と一致')}<br /><span style={{ fontWeight: 400, color: C.text }}>{tr(lang, '受信')} {takenAt(result.receivedAt)}</span></div>}
+      {result?.state === 'different' && <div style={{ ...sx.result, color: C.negative }}>{tr(lang, '受信時と不一致')}</div>}
       {photo.hash && <div style={sx.hashRow} title={`SHA-256 ${photo.hash}`}>{tr(lang, '照合値')} {photo.hash.slice(0, 12)}…</div>}
     </div>
   );
@@ -202,6 +221,8 @@ const sx = {
   stageTime: { fontSize: 13, fontWeight: 400, color: C.text } as const,
   lang: { fontFamily: FONT.sans, fontSize: 14, fontWeight: 700, padding: '8px', border: `1px solid ${C.lineStrong}`, borderRadius: 4, background: C.white, color: C.textStrong } as const,
   exportBar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, background: C.white, border: `1px solid ${C.line}`, borderRadius: R.lg, padding: '10px 14px', marginBottom: 18, flexWrap: 'wrap' as const } as const,
+  verdict: { background: C.white, border: `1px solid ${C.line}`, borderLeft: '5px solid', padding: '12px 16px', marginBottom: 18, fontFamily: FONT.sans, fontSize: 15, fontWeight: 700, color: C.textStrong } as const,
+  result: { fontFamily: FONT.sans, fontSize: 12, fontWeight: 700, lineHeight: 1.5, marginTop: 3 } as const,
   selAll: { display: 'flex', alignItems: 'center', gap: 8, fontFamily: FONT.sans, fontSize: 13, fontWeight: 700, color: C.navy, cursor: 'pointer' } as const,
   grid: { display: 'flex', flexWrap: 'wrap' as const, gap: 12, alignContent: 'flex-start' } as const,
   card: { width: 150 } as const,

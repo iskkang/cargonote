@@ -28,12 +28,6 @@ const DRIVER_DAYS = 30;
 const driverAlive = (l: Record<string, unknown>) => l.kind === 'driver' && l.revoked !== true && (!l.expires_at || Date.parse(String(l.expires_at)) > Date.now());
 
 export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
-  async function audit(entityId: string, action: string, detail?: Record<string, unknown>) {
-    try {
-      const { data } = await supabase.auth.getUser();
-      await db.insert('audit_logs', { entity_type: 'work_order', entity_id: entityId, action, actor: data?.user?.email ?? null, detail: detail ?? null });
-    } catch { /* best-effort — an audit failure must never block the action */ }
-  }
   return {
     async getCompanyName() {
       // 自分の会社の行だけが返る。表がまだ無い・通信できないときは、画面を止めない。
@@ -104,7 +98,6 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       }
       const workerToken = randomToken();
       await db.insert('share_links', { work_order_id: order.id, token: workerToken, kind: 'worker' });
-      await audit(order.id, 'create', { containers: input.containerNos.length });
       return { order, workerToken };
     },
     async updateWorkOrder(id: string, input) {
@@ -116,14 +109,12 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       return rowToWorkOrder(row);
     },
     async deleteWorkOrder(id: string) {
-      await audit(id, 'delete');
       const cs = await db.select('containers', { col: 'work_order_id', val: id });
       const rows = (await Promise.all(cs.map((c) => db.select('photos', { col: 'container_id', val: String(c.id) })))).flat();
       const files = rows.flatMap((r) => [r.display_path, r.thumb_path, r.original_path]).filter((x): x is string => typeof x === 'string' && !!x);
-      // 写真ファイルを先に消す。自分の会社の写真かどうかは記録を見て判断されるので、記録が先に消えると消せなくなる。
-      // 失敗しても作業の削除は成立させる。
-      if (files.length) try { await supabase.storage.from('captures').remove([...new Set(files)]); } catch { /* best-effort */ }
+      // 作業が残っている間は、写真ファイルを消せない。作業を消してから片づける。失敗しても作業の削除は成立させる。
       await db.delete('work_orders', { col: 'id', val: id });
+      if (files.length) try { await supabase.storage.from('captures').remove([...new Set(files)]); } catch { /* best-effort */ }
     },
     async getByWorkerToken(token: string) {
       const links = await db.select('share_links', { col: 'token', val: token });
@@ -148,7 +139,6 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       if (cur) return String(cur.token);
       const token = randomToken();
       await db.insert('share_links', { work_order_id: id, token, kind: 'driver', expires_at: new Date(Date.now() + DRIVER_DAYS * 86400000).toISOString() });
-      await audit(id, 'driver_link');
       return token;
     },
     async setDeliveryPlace(id, place) {
@@ -181,6 +171,11 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
     async listPhotos(containerId: string) {
       return (await db.select('photos', { col: 'container_id', val: containerId })).map(rowToPhoto);
     },
+    async listHistory(id) {
+      return (await db.select('audit_logs', { col: 'work_order_id', val: id })).map((r) => ({
+        at: String(r.created_at), actor: String(r.actor ?? ''), what: String(r.entity_type), action: String(r.action), detail: (r.detail ?? {}) as Record<string, unknown>,
+      }));
+    },
     async getWorkOrderReview(id: string) {
       const [orderRow] = await db.select('work_orders', { col: 'id', val: id });
       if (!orderRow) return null;
@@ -212,11 +207,10 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
         await db.insert('share_links', { work_order_id: id, token: viewerToken, kind: 'viewer' });
       }
       await db.insert('publications', { work_order_id: id, viewer_token: viewerToken, photo_manifest: manifest });
-      if (opts?.interim) { await audit(id, 'share_interim'); return { viewerToken }; }
+      if (opts?.interim) return { viewerToken };
       await db.update('work_orders', { col: 'id', val: id }, { status: 'published' });
       // 発行した時点で撮影用リンクを閉じる。発行を取り消すと、また使えるようになる。
       for (const l of links.filter((x) => x.kind === 'worker')) await db.update('share_links', { col: 'token', val: String(l.token) }, { revoked: true });
-      await audit(id, 'publish');
       return { viewerToken };
     },
     async revokePublication(id: string) {
@@ -225,7 +219,6 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       if (viewer) await db.update('share_links', { col: 'token', val: String(viewer.token) }, { revoked: true });
       for (const l of links.filter((x) => x.kind === 'worker')) await db.update('share_links', { col: 'token', val: String(l.token) }, { revoked: false });
       await db.update('work_orders', { col: 'id', val: id }, { status: 'sent' });
-      await audit(id, 'revoke');
     },
     async getViewerToken(id: string) {
       const links = await db.select('share_links', { col: 'work_order_id', val: id });
