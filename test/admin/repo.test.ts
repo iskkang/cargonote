@@ -3,7 +3,7 @@ import { createInMemoryAdminRepo } from '../../src/admin/repo';
 test('seeds TSR, TCR and one template per warehouse flow', async () => {
   const repo = createInMemoryAdminRepo();
   const routes = (await repo.listTemplates()).map((t) => t.route).sort();
-  expect(routes).toHaveLength(8);
+  expect(routes).toHaveLength(9);
   expect(routes).toEqual(expect.arrayContaining(['TCR', 'TSR', '保管のみ']));
 });
 

@@ -18,8 +18,8 @@ async function encode(source: Blob, maxDim: number, quality: number): Promise<Bl
   );
 }
 
-export async function makeVariants(source: Blob) {
-  const display = await encode(source, 1600, 0.82);
+export async function makeVariants(source: Blob, maxDim = 1600) {
+  const display = await encode(source, maxDim, 0.82);
   const thumb = await encode(source, 320, 0.7);
   return { display, thumb };
 }

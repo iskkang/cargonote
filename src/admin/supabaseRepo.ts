@@ -6,6 +6,7 @@ import { flowOf, progressOf } from '../domain/flows';
 import { kindOf } from '../domain/workKind';
 import { randomToken } from './token';
 import type { WorkOrderReview } from '../domain/review';
+import { podSummary, POD } from '../domain/pod';
 import { latestPerSlot, DAMAGE_SLOT, FREE_SLOT } from '../domain/review';
 import type { ViewerManifest } from '../domain/viewer';
 import { supabase } from '../lib/supabase';
@@ -21,6 +22,10 @@ function shipping(i: Pick<NewWorkOrder, 'bookingNo' | 'vessel' | 'cutDate' | 'ca
   if (i.cargoUnit !== undefined) out.cargo_unit = i.cargoUnit;
   return out;
 }
+
+/** ドライバー用リンクの有効日数。配達が終わったあとまで使われないようにする。 */
+const DRIVER_DAYS = 30;
+const driverAlive = (l: Record<string, unknown>) => l.kind === 'driver' && l.revoked !== true && (!l.expires_at || Date.parse(String(l.expires_at)) > Date.now());
 
 export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
   async function audit(entityId: string, action: string, detail?: Record<string, unknown>) {
@@ -57,16 +62,17 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       return (await db.select('work_orders')).map(rowToWorkOrder);
     },
     async listWorkOrderSummaries() {
-      // Bulk-fetch everything in parallel (5 queries total) instead of N+1 per order/container.
-      const [orderRows, custRows, tplRows, contRows, photoRows] = await Promise.all([
+      // Bulk-fetch everything in parallel (6 queries total) instead of N+1 per order/container.
+      const [orderRows, custRows, tplRows, contRows, photoRows, linkRows] = await Promise.all([
         db.select('work_orders'), db.select('customers'), db.select('work_type_templates'),
-        db.select('containers'), db.select('photos'),
+        db.select('containers'), db.select('photos'), db.select('share_links'),
       ]);
       const orders = orderRows.map(rowToWorkOrder);
       const customers = custRows.map(rowToCustomer);
       const templates = tplRows.map((r) => parseTemplate(r as unknown as RawTemplateRow));
       const containers = contRows.map(rowToContainer);
       const photos = photoRows.map(rowToPhoto);
+      const driven = new Set(linkRows.filter((l) => l.kind === 'driver').map((l) => String(l.work_order_id)));
       return orders.map((o) => {
         const tpl = templates.find((t) => t.id === o.templateId);
         const reqKeys = new Set(tpl ? tpl.requiredPhotos.filter((s) => s.required).map((s) => s.key) : []);
@@ -75,9 +81,9 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
         const cids = new Set(conts.map((c) => c.id));
         const mine = photos.filter((p) => cids.has(p.containerId) && p.status === 'uploaded' && p.slotKey);
         const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => `${p.containerId}:${p.slotKey}`));
-        const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT).length;
+        const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT || p.slotKey === POD.ng).length;
         const containerNo = conts.length ? conts[0].containerNo + (conts.length > 1 ? ` ほか${conts.length - 1}件` : '') : '—';
-        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, conts, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length };
+        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, conts, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length, pod: podSummary(conts, mine), driverLink: driven.has(o.id) };
       });
     },
     async createWorkOrder(input: NewWorkOrder) {
@@ -132,6 +138,22 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       const link = links.find((l) => l.kind === 'worker' && l.revoked !== true);
       return link ? String(link.token) : null;
     },
+    async ensureDriverToken(id) {
+      const cur = (await db.select('share_links', { col: 'work_order_id', val: id })).find((l) => driverAlive(l) && (!l.expires_at || Date.parse(String(l.expires_at)) > Date.now() + 7 * 86400000));
+      if (cur) return String(cur.token);
+      const token = randomToken();
+      await db.insert('share_links', { work_order_id: id, token, kind: 'driver', expires_at: new Date(Date.now() + DRIVER_DAYS * 86400000).toISOString() });
+      await audit(id, 'driver_link');
+      return token;
+    },
+    async setDeliveryPlace(id, place) {
+      const [row] = await db.update('work_orders', { col: 'id', val: id }, { delivery_place: place });
+      if (!row) throw new Error('work_order update returned no row');
+    },
+    async getDriverOrderId(token) {
+      const link = (await db.select('share_links', { col: 'token', val: token })).find(driverAlive);
+      return link ? String(link.work_order_id) : null;
+    },
     async updateContainer(containerId, input) {
       await db.update('containers', { col: 'id', val: containerId }, {
         ...(input.containerNo ? { container_no: input.containerNo } : {}), seal_no: input.sealNo,
@@ -173,7 +195,7 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       }));
       return { order, template, customer, containers } as WorkOrderReview;
     },
-    async publish(id: string, manifest: ViewerManifest) {
+    async publish(id: string, manifest: ViewerManifest, opts?: { interim?: boolean }) {
       const links = await db.select('share_links', { col: 'work_order_id', val: id });
       const existing = links.find((l) => l.kind === 'viewer');
       let viewerToken: string;
@@ -185,6 +207,7 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
         await db.insert('share_links', { work_order_id: id, token: viewerToken, kind: 'viewer' });
       }
       await db.insert('publications', { work_order_id: id, viewer_token: viewerToken, photo_manifest: manifest });
+      if (opts?.interim) { await audit(id, 'share_interim'); return { viewerToken }; }
       await db.update('work_orders', { col: 'id', val: id }, { status: 'published' });
       // 発行した時点で撮影用リンクを閉じる。発行を取り消すと、また使えるようになる。
       for (const l of links.filter((x) => x.kind === 'worker')) await db.update('share_links', { col: 'token', val: String(l.token) }, { revoked: true });

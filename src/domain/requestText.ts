@@ -1,7 +1,10 @@
+import { NOTICE, tr, type ViewLang } from '../viewer/terms';
+import { DRIVER_TEXT, type DriverLang } from '../worker/driverText';
 import { shortDate } from './cut';
 import type { Flow } from './flows';
 import type { ViewerManifest } from './viewer';
 import { FREE_SLOT } from './review';
+import { POD, isPod } from './pod';
 import { isPendingNo, type WorkKind } from './workKind';
 
 export interface RequestInput {
@@ -52,6 +55,20 @@ export function buildQuickRequest(i: RequestInput): string {
   ].filter((l, n, a) => !(l === '' && a[n - 1] === '')).join('\n');
 }
 
+/** 配送ドライバーへの依頼文。撮るものを2つだけ伝える。取引先名は書かない。 */
+export function buildDriverRequest(i: Pick<RequestInput, 'flow' | 'cargo' | 'nos' | 'bookingNo' | 'cutDate' | 'link'> & { place?: string | null }, lang: DriverLang = 'ja'): string {
+  const m = DRIVER_TEXT[lang].msg;
+  const nos = i.nos.filter((n) => !isPendingNo(n));
+  const no = nos.length ? nos.join(', ') : i.bookingNo;
+  const date = i.cutDate && i.flow.group !== 'export' ? (lang === 'ja' ? shortDate(i.cutDate) : i.cutDate) : null;
+  return [
+    m.hello, m.ask, '',
+    ...[no && `${m.no}: ${no}`, i.cargo && `${m.goods}: ${i.cargo}`, date && `${m.date}: ${date}`, i.place && `${m.place}: ${i.place}`].filter((x): x is string => !!x), '',
+    m.how, `1. ${m.one}`, `2. ${m.two}`, i.link, '',
+    m.auto, m.damage, '', m.bye, 'MTL Japan',
+  ].join('\n');
+}
+
 /** まだ写真がそろっていない相手への確認。 */
 export function buildReminder(i: RequestInput, missing: number): string {
   return [
@@ -73,13 +90,16 @@ export function buildReport(m: ViewerManifest, link: string): string {
   const nos = m.containers.map((c) => c.containerNo).filter((n) => !isPendingNo(n));
   const seals = m.containers.map((c) => c.sealNo).filter(Boolean);
   const days = new Map<string, string>();
-  for (const p of photos) if (p.stage && p.slotKey !== 'damage' && p.slotKey !== FREE_SLOT && p.capturedAt && (days.get(p.stage) ?? '9') > p.capturedAt) days.set(p.stage, p.capturedAt);
+  for (const p of photos) if (p.stage && p.slotKey !== 'damage' && p.slotKey !== FREE_SLOT && !isPod(p.slotKey) && p.capturedAt && (days.get(p.stage) ?? '9') > p.capturedAt) days.set(p.stage, p.capturedAt);
   const shotDays = [...new Set(photos.filter((p) => p.slotKey === FREE_SLOT && p.capturedAt).map((p) => p.capturedAt as string).sort().map(md))];
   const checks = m.containers.flatMap((c) => (c.checks ?? []).map((r) => ({ ...r, no: c.containerNo })));
   const ng = checks.filter((r) => r.ng);
   const damage = photos.filter((p) => p.slotKey === 'damage').length;
+  const pod = photos.filter((p) => isPod(p.slotKey));
+  const doc = pod.filter((p) => p.slotKey === POD.doc && p.capturedAt).map((p) => p.capturedAt as string).sort().pop();
+  const podNg = pod.filter((p) => p.slotKey === POD.ng).length;
   return [
-    '【作業写真レポート】', [m.flowLabel, m.customer].filter(Boolean).join(' / '), '',
+    pod.length && pod.length === photos.length ? '【配達の記録】' : '【作業写真レポート】', [m.flowLabel, m.customer].filter(Boolean).join(' / '), '',
     ...[
     nos.length ? `番号:${nos.slice(0, 5).join('、')}${nos.length > 5 ? ` ほか${nos.length - 5}件` : ''}` : '',
     seals.length ? `シール:${seals.slice(0, 5).join('、')}${seals.length > 5 ? ` ほか${seals.length - 5}件` : ''}` : '',
@@ -88,6 +108,8 @@ export function buildReport(m: ViewerManifest, link: string): string {
     m.cargo ? `貨物:${m.cargo}` : '',
     days.size ? `作業:${[...days].map(([s, d]) => `${s} ${md(d)}`).join('、')}` : '',
     shotDays.length ? `撮影日:${shotDays.join('、')}` : '',
+    doc ? `受領書:${md(doc)} サイン済みの写真あり` : '',
+    podNg ? `配達時の傷・数量違い:写真${podNg}枚` : '',
     `写真:${photos.length}枚${damage ? `(うち損傷・追加 ${damage}枚)` : ''}`,
     ng.length ? `検品:異常 ${ng.length}件` : checks.length ? '検品:異常なし' : '',
     ...ng.slice(0, 5).map((r) => `・${many ? `${r.no} ` : ''}${r.stage} ${r.label} ${r.value.replace('異常あり:', '')}`),
@@ -95,4 +117,23 @@ export function buildReport(m: ViewerManifest, link: string): string {
     ].filter(Boolean),
     '', '写真と検品結果はこちら(ログイン不要)', link, '', 'MTL Japan',
   ].join('\n');
+}
+
+const lastShot = (m: ViewerManifest) => m.containers.flatMap((c) => c.photos).map((p) => p.capturedAt).filter((x): x is string => !!x).sort().pop();
+const listNos = (m: ViewerManifest) => { const n = m.containers.map((c) => c.containerNo).filter((x) => !isPendingNo(x)); return n.slice(0, 5).join(', ') + (n.length > 5 ? ` +${n.length - 5}` : ''); };
+
+/** 作業の途中で写真だけを先に見てもらうときの文面。 */
+export function buildInterim(m: ViewerManifest, link: string): string {
+  const last = lastShot(m); const nos = listNos(m);
+  return ['お世話になっております。', '貨物の写真をお送りします。', '', ...[nos && `番号:${nos}`, m.cargo && `貨物:${m.cargo}`, `写真:${m.containers.flatMap((c) => c.photos).length}枚${last ? `(${md(last)} 時点)` : ''}`].filter((x): x is string => !!x),
+    '', '写真はこちら(ログイン不要)', link, '', 'よろしくお願いいたします。', 'MTL Japan'].join('\n');
+}
+
+/** 海外の荷受人・お客様へ、写真のリンクを送る文面。 */
+export function buildNotice(m: ViewerManifest, link: string, lang: Exclude<ViewLang, 'ja'>): string {
+  const n = NOTICE[lang]; const nos = listNos(m);
+  const photos = m.containers.flatMap((c) => c.photos); const last = lastShot(m);
+  const ng = m.containers.flatMap((c) => c.checks ?? []).filter((r) => r.ng);
+  return [n.hello, n.lead, '', ...[nos && `${n.no}: ${nos}`, m.bookingNo && `${tr(lang, m.referenceLabel ?? 'Booking No.')}: ${m.bookingNo}`, m.cargo && `${n.goods}: ${m.cargo}`, `${n.photos}: ${photos.length}`, last && `${n.last}: ${last.slice(0, 10)}`, ng.length && `${n.ng}: ${ng.length}`].filter((x): x is string => !!x),
+    '', n.open, link, '', n.bye, 'MTL Japan'].join('\n');
 }

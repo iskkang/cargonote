@@ -3,7 +3,7 @@ import { ShareLinkBar } from './ShareLinkBar';
 import { Button, inputStyle } from './kit';
 
 /** 送る文面。その場で直してから LINE・メールなどで送る。自動送信はしない。 */
-export function RequestMessage({ text, subject, email, url, testId }: { text: string; subject: string; email?: string | null; url: string; testId?: string }) {
+export function RequestMessage({ text, subject, email, url, testId, lang }: { lang?: string; text: string; subject: string; email?: string | null; url: string; testId?: string }) {
   const [body, setBody] = useState(text);
   const [note, setNote] = useState('');
   useEffect(() => { setBody(text); setNote(''); }, [text]);
@@ -19,7 +19,7 @@ export function RequestMessage({ text, subject, email, url, testId }: { text: st
         <Button onClick={copy}>文面をコピー</Button>
         <span role="status" style={{ fontSize: 13 }}>{note}</span>
       </div>
-      <ShareLinkBar url={url} title={subject} text={body} email={email} testId={testId} />
+      <ShareLinkBar url={url} title={subject} text={body} email={email} testId={testId} lang={lang} />
     </div>
   );
 }

@@ -4,7 +4,10 @@ import { buildQuickRequest, buildRequest } from '../domain/requestText';
 import { FLOWS, FLOW_ORDER, GROUP_LABEL, flowOf, type FlowGroup, type FlowKey } from '../domain/flows';
 import { cargoText } from '../domain/viewer';
 import { kindOf, pendingNos, type WorkKind } from '../domain/workKind';
+import { SendTo, type Receiver } from '../ui/SendTo';
 import { RequestChoice } from '../ui/RequestChoice';
+import { DriverRequest } from './DriverRequest';
+import type { RequestInput } from '../domain/requestText';
 import type { AdminRepo } from './repo';
 import type { LoadPlan } from './loadPlan';
 import type { Customer, WorkTypeTemplate } from '../domain/types';
@@ -30,7 +33,8 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
   const [assigneeName, setAssigneeName] = useState('');
   const [assigneeContact, setAssigneeContact] = useState('');
   const [assigneeEmail, setAssigneeEmail] = useState('');
-  const [created, setCreated] = useState<{ containerNo: string; customer: string; route: string | null; requiredCount: number; link: string; request: string; quickLink: string; quickRequest: string; email: string } | null>(null);
+  const [created, setCreated] = useState<{ containerNo: string; customer: string; route: string | null; requiredCount: number; link: string; request: string; quickLink: string; quickRequest: string; email: string; orderId: string; info: Omit<RequestInput, 'link'> } | null>(null);
+  const [to, setTo] = useState<Receiver>('worker');
   const [cargoName, setCargoName] = useState('');
   const [cargoQty, setCargoQty] = useState('');
   const [cargoUnit, setCargoUnit] = useState('');
@@ -99,15 +103,15 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
   const selectedTpl = templates.find((tp) => tp.id === templateId);
   const requiredSlots = selectedTpl ? selectedTpl.requiredPhotos.filter((s) => s.required) : [];
 
-  function reset() { setCreated(null); setContainerNo(''); prefill(customers.find((x) => x.id === customerId)); setWorkDate(''); setBookingNo(''); setVessel(''); setCutDate(''); setUndecided(false); setCount(1); setCargoName(''); setCargoQty(''); setCargoUnit(''); }
+  function reset() { setCreated(null); setTo('worker'); setContainerNo(''); prefill(customers.find((x) => x.id === customerId)); setWorkDate(''); setBookingNo(''); setVessel(''); setCutDate(''); setUndecided(false); setCount(1); setCargoName(''); setCargoQty(''); setCargoUnit(''); }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
     setBusy(true); setError(null);
     const ship = { bookingNo: bookingNo.trim() || null, vessel: flow?.carrier ? vessel.trim() || null : null, cutDate: cutDate || null };
-    let workerToken: string;
-    try { ({ workerToken } = await repo.createWorkOrder({
+    let workerToken: string; let orderId: string;
+    try { ({ workerToken, order: { id: orderId } } = await repo.createWorkOrder({
       ...(ship.bookingNo || ship.vessel || ship.cutDate ? ship : {}), ...(cargo.cargoName || cargo.cargoQty != null ? cargo : {}),
       customerId, templateId, containerNos, workDate: workDate || null, assigneeName, assigneeContact, assigneeEmail: assigneeEmail || null,
       plannedContainerType: plan?.containerLabel ?? null, plannedContainerCount: plan?.containerCount ?? null,
@@ -122,7 +126,7 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
       customer,
       route: tpl?.route ?? null,
       requiredCount: tpl ? (tpl.requiredPhotos.filter((s) => s.required).length || tpl.minCount) : 0,
-      link, email: assigneeEmail,
+      link, email: assigneeEmail, orderId, info: req,
       request: buildRequest({ ...req, link }), quickLink, quickRequest: buildQuickRequest({ ...req, link: quickLink }),
     });
     onCreated?.();
@@ -133,9 +137,11 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
     return (
       <div>
         <strong style={{ fontSize: 17 }}>{t.create.successTitle}</strong>
-        <div style={{ fontSize: 14, color: C.text, margin: '4px 0 18px' }}>{created.customer} / {created.containerNo}。{t.create.successSub}</div>
+        <div style={{ fontSize: 14, color: C.text, margin: '4px 0 18px' }}>{created.customer} / {created.containerNo}。{created.info.flow.key === 'delivery' ? '下の文面を直して、配送ドライバーへ送ってください。' : '送る相手を選び、文面を直して送ってください。'}</div>
         <div style={crd.miniLabel}>{t.create.requestHead}</div>
-        <RequestChoice quick={{ text: created.quickRequest, url: created.quickLink }} guided={{ text: created.request, url: created.link }} subject={`${t.create.requestSubject}${created.containerNo}`} email={created.email} testId="worker-link" />
+        {created.info.flow.key !== 'delivery' && <div style={{ marginBottom: 14 }}><SendTo value={to} onChange={setTo} /></div>}
+        {created.info.flow.key === 'delivery' || to === 'driver' ? <DriverRequest repo={repo} orderId={created.orderId} info={created.info} />
+          : <RequestChoice quick={{ text: created.quickRequest, url: created.quickLink }} guided={{ text: created.request, url: created.link }} subject={`${t.create.requestSubject}${created.containerNo}`} email={created.email} testId="worker-link" />}
         <div style={{ display: 'flex', gap: 8, marginTop: 18, justifyContent: 'flex-end' }}>
           <Button variant="ghost" onClick={reset}>{t.create.oneMore}</Button>
           {onDone && <Button onClick={onDone}>{t.create.toBoard}</Button>}
@@ -147,7 +153,7 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
   return (
     <form onSubmit={submit} style={{ maxWidth: 560 }}>
       <div role="group" aria-label="作業の種類" style={crd.kinds}>
-        {(['export', 'import', 'storage'] as const).filter((g) => templates.some((x) => flowOf(x).group === g)).map((k) => (
+        {(['export', 'import', 'storage', 'delivery'] as const).filter((g) => templates.some((x) => flowOf(x).group === g)).map((k) => (
           <button key={k} type="button" aria-pressed={flow?.group === k} onClick={() => setTemplateId(firstOf(templates, undefined, k))} style={{ ...crd.kind, ...(flow?.group === k ? crd.kindOn : {}) }}>{GROUP_LABEL[k]}</button>
         ))}
       </div>

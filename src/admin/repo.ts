@@ -3,6 +3,7 @@ import { FLOWS, STAGE_SHOTS, progressOf, flowOf, type Checks, type Flow, type Pr
 import { kindOf, type WorkKind } from '../domain/workKind';
 import { randomToken } from './token';
 import type { WorkOrderReview } from '../domain/review';
+import { podSummary, POD, type PodSummary } from '../domain/pod';
 import { latestPerSlot, DAMAGE_SLOT, FREE_SLOT } from '../domain/review';
 import type { ViewerManifest } from '../domain/viewer';
 
@@ -28,6 +29,7 @@ export interface WorkOrderEdit {
 export interface WorkOrderSummary {
   order: WorkOrder; customerName: string; route: string | null; kind: WorkKind; flow: Flow; progress: Progress;
   containerNo: string; requiredCount: number; capturedCount: number; damageCount: number; freeCount: number;
+  pod: PodSummary; driverLink: boolean;
 }
 export interface AdminRepo {
   listCustomers(): Promise<Customer[]>;
@@ -42,13 +44,18 @@ export interface AdminRepo {
   deleteWorkOrder(id: string): Promise<void>;
   getByWorkerToken(token: string): Promise<{ order: WorkOrder; template: WorkTypeTemplate; containers: Container[] } | null>;
   getWorkerToken(id: string): Promise<string | null>;
+  /** 配送ドライバー用リンク。有効なものがあれば同じものを返し、なければ発行する。 */
+  ensureDriverToken(id: string): Promise<string>;
+  setDeliveryPlace(id: string, place: string | null): Promise<void>;
+  getDriverOrderId(token: string): Promise<string | null>;
   updateContainer(containerId: string, input: { containerNo: string; sealNo: string | null }): Promise<void>;
   saveChecks(containerId: string, checks: Checks): Promise<void>;
   insertPhoto(p: NewPhoto): Promise<void>;
   setPhotoSlot(photoId: string, slotKey: string): Promise<void>;
   listPhotos(containerId: string): Promise<Photo[]>;
   getWorkOrderReview(id: string): Promise<WorkOrderReview | null>;
-  publish(id: string, manifest: ViewerManifest): Promise<{ viewerToken: string }>;
+  /** interim: 作業を続けたまま写真だけを見せる。状態も撮影リンクも変えない。 */
+  publish(id: string, manifest: ViewerManifest, opts?: { interim?: boolean }): Promise<{ viewerToken: string }>;
   revokePublication(id: string): Promise<void>;
   getViewerToken(id: string): Promise<string | null>;
   getViewerManifest(token: string): Promise<ViewerManifest | null>;
@@ -75,7 +82,7 @@ export function createInMemoryAdminRepo(): AdminRepo {
         { key: 'csc', label: 'CSC プレート', instruction: 'CSC の例外を確認', required: true },
       ],
     },
-    ...(['export_air', 'export_fcl', 'export_lcl', 'import_fcl', 'import_lcl', 'storage'] as const).map((k): WorkTypeTemplate => ({
+    ...(['export_air', 'export_fcl', 'export_lcl', 'import_fcl', 'import_lcl', 'storage', 'delivery'] as const).map((k): WorkTypeTemplate => ({
       ...tpl(`tpl-${k}`, FLOWS[k].label, '', 0), name: FLOWS[k].label, carrier: null,
       anchorType: k.endsWith('fcl') ? 'container_no' : 'control_no', rules: { flow: k },
       requiredPhotos: FLOWS[k].stages.flatMap((st) => STAGE_SHOTS[st.key]).map((key) => ({ key, label: key, instruction: '', required: true })),
@@ -93,6 +100,7 @@ export function createInMemoryAdminRepo(): AdminRepo {
   const photos: Photo[] = [];
   let pseq = 0;
   const viewerTokens = new Map<string, string>();
+  const driverTokens = new Map<string, string>();
   const revokedTokens = new Set<string>();
   const publications: { workOrderId: string; viewerToken: string; manifest: ViewerManifest }[] = [];
   return {
@@ -124,9 +132,9 @@ export function createInMemoryAdminRepo(): AdminRepo {
         const cids = new Set(cs.map((c) => c.id));
         const mine = photos.filter((p) => cids.has(p.containerId) && p.status === 'uploaded' && p.slotKey);
         const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => `${p.containerId}:${p.slotKey}`));
-        const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT).length;
+        const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT || p.slotKey === POD.ng).length;
         const containerNo = cs.length ? cs[0].containerNo + (cs.length > 1 ? ` ほか${cs.length - 1}件` : '') : '—';
-        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, cs, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length };
+        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, cs, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length, pod: podSummary(cs, mine), driverLink: [...driverTokens.values()].includes(o.id) };
       });
     },
     async getByWorkerToken(token) {
@@ -175,6 +183,15 @@ export function createInMemoryAdminRepo(): AdminRepo {
       for (const [tok, woId] of [...tokens]) if (woId === id) tokens.delete(tok);
     },
     async getWorkerToken(id) { return [...tokens].find(([, wo]) => wo === id)?.[0] ?? null; },
+    async ensureDriverToken(id) {
+      const cur = [...driverTokens].find(([, wo]) => wo === id)?.[0];
+      if (cur) return cur;
+      const token = randomToken();
+      driverTokens.set(token, id);
+      return token;
+    },
+    async setDeliveryPlace(id, place) { const o = orders.find((x) => x.id === id); if (o) o.deliveryPlace = place; },
+    async getDriverOrderId(token) { return driverTokens.get(token) ?? null; },
     async updateContainer(containerId, input) {
       const c = containers.find((x) => x.id === containerId);
       if (!c) throw new Error('container not found');
@@ -213,10 +230,10 @@ export function createInMemoryAdminRepo(): AdminRepo {
       }));
       return { order, template, customer, containers: cs };
     },
-    async publish(id, manifest) {
+    async publish(id, manifest, opts) {
       const order = orders.find((o) => o.id === id);
       if (!order) throw new Error('work order not found');
-      order.status = 'published';
+      if (!opts?.interim) order.status = 'published';
       const viewerToken = viewerTokens.get(id) ?? randomToken();
       viewerTokens.set(id, viewerToken);
       revokedTokens.delete(viewerToken);

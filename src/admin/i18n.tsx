@@ -6,13 +6,13 @@ export type AdminLang = 'ja';
 export const ADMIN_LANGS: { code: AdminLang; label: string }[] = [{ code: 'ja', label: '日本語' }];
 
 const ja = {
-  nav: { home: '進行中の作業', new: '作業を登録', export: '輸出', import: '輸入', stock: '保管中の貨物', customers: '取引先', reports: '発行済みレポート', load: '積付計算', sample: '見本を送る' },
+  nav: { home: '進行中の作業', new: '作業を登録', export: '輸出', import: '輸入', stock: '保管中の貨物', delivery: '配送・受領書', customers: '取引先', reports: '発行済みレポート', load: '積付計算', sample: '見本を送る' },
   load: { title: '積付計算', sub: '貨物リストから 20/40/40HQ の積載率と必要コンテナ本数を試算します。', addRow: '＋ 貨物を追加', name: '品名', qty: '数量', dimsCm: '寸法 L・W・H (cm)', weight: '重量(kg)', stack: '積み重ね', util: '想定積載率', results: '積付の試算', totalCbm: '総容積', totalWeight: '総重量', totalQty: '総数量', needed: '必要コンテナ', fill: '積載率', bindVol: '容積で決まる', bindWt: '重量で決まる', maxUnits: '1本あたり最大', unit: '本', recommended: '推奨', notFit: '寸法超過', freight: '運賃(1本あたり・任意)', empty: '貨物を追加すると結果が出ます。', disclaimer: '容積と重量にもとづく試算です。実際の積載率は貨物の形状や積み重ねの制約に左右されます。', remove: '削除', view3d: '3D 積付図', rotate: '回転', packed: '積付済み', unplaced: '未積付', cap: '表示は上位のみ', upload: 'Excel・CSV を取り込む', uploadHint: '列: 品名・数量・L・W・H・重量・積み重ね(任意)', color: '色', lay: '横倒し', maxLayers: '最大段数', maxLayersHint: '0 = 無制限', cog: '重心', cogL: '長さ方向', cogW: '幅方向', cogOk: 'バランス良好', cogWarn: '偏りに注意', createJob: 'この積付で作業を作成', maxW: '上に載る重量', maxH: '積み上げ高さ', maxWHint: 'この貨物の上に載せられる最大重量(kg)。空欄で無制限', maxHHint: 'この貨物の上にさらに積める高さ(cm)。空欄で無制限', gap: '積付の余裕', gapHint: 'エアバッグ・合板など貨物間の隙間(cm)。各貨物の縦横に反映', free: '余裕', axisH: '高さ' },
   role: '事務所管理者', signOut: 'ログアウト', menu: 'メニュー',
-  titles: { home: '進行中の作業', new: '作業を登録', export: '輸出', import: '輸入', stock: '保管中の貨物', customers: '取引先', reports: '発行済みレポート', sample: '見本を送る', review: '写真の確認', report: '発行したレポート' },
+  titles: { home: '進行中の作業', new: '作業を登録', export: '輸出', import: '輸入', stock: '保管中の貨物', delivery: '配送・受領書', customers: '取引先', reports: '発行済みレポート', sample: '見本を送る', review: '写真の確認', report: '発行したレポート' },
   subs: {
     home: 'まだレポートを発行していない作業です。CUT や搬入期限の近い順に並びます。', new: '登録すると、荷主や倉庫へ送る撮影リンクと依頼文ができます。',
-    export: '入荷検品から、空港・CFS への搬出やバンニングまで。', import: 'デバンニングや入荷から、配送車への積込まで。', stock: '入荷検品が済み、まだ出荷していない貨物です。保管の長い順に並びます。', customers: '検品や撮影を依頼する荷主・倉庫です。', reports: 'お客様・代理店へ送ったレポートです。', sample: 'お客様や倉庫へ ConCheck を案内するときに使います。貨物はすべて架空です。',
+    export: '入荷検品から、空港・CFS への搬出やバンニングまで。', import: 'デバンニングや入荷から、配送車への積込まで。', stock: '入荷検品が済み、まだ出荷していない貨物です。保管の長い順に並びます。', delivery: 'ドライバーに頼んだ配達です。受領書がまだのものから並びます。', customers: '検品や撮影を依頼する荷主・倉庫です。', reports: 'お客様・代理店へ送ったレポートです。', sample: 'お客様や倉庫へ ConCheck を案内するときに使います。貨物はすべて架空です。',
   },
   newJob: '作業を登録', loading: '読み込み中…',
   common: { cancel: 'キャンセル', save: '保存', edit: '修正', delete: '削除', add: '追加', confirm: '確認', close: '閉じる' },
@@ -35,7 +35,7 @@ const ja = {
     containerHint: '番号を1つ以上入力してください。', needPhotos: '必要な写真', unit: '枚',
     workDate: '作業日', assigneeName: '担当者名', assigneeContact: '担当者の連絡先', assigneeEmail: '担当者のメールアドレス', submit: '登録してリンクを発行',
     noCustomer: '先に取引先を登録してください。', manageCustomers: '取引先の管理へ',
-    successTitle: 'リンクを発行しました', successSub: '下の文面を直して、荷主や倉庫へ送ってください。',
+    successTitle: 'リンクを発行しました',
     containerNo: '番号', scan: '現場でスキャン', sendWorker: 'リンクだけを送る', oneMore: '続けて登録', toBoard: '作業一覧へ', issued: 'リンクを発行しました。',
   },
   customer: {
@@ -47,7 +47,7 @@ const ja = {
   reports: { empty: '発行されたレポートがありません', emptyHint: '写真を確認して「レポート発行」を押すと、ここに並びます。', col: { container: '番号', customer: '取引先', type: '作業種別' }, open: 'レポートを見る', done: '損傷なし', damage: '損傷' },
   preview: { head: '撮影する方に見える内容', type: '業務の流れ', customer: '依頼先', carrier: '提出先', needPhotos: '必要な写真', unit: '枚', hint: 'リンクを開くと、この内容と撮影する箇所の図が表示されます。' },
   review: {
-    back: '一覧へ戻る', reviewBack: '写真の確認へ戻る', summary: '写真のそろい具合', rate: 'そろいました', workerHead: '撮影リンク', reminderHead: '催促の文面', reminderSubject: '【再送】撮影のお願い', captured: '撮影完了', missing: '不足', damage: '損傷', unit: '枚',
+    back: '一覧へ戻る', reviewBack: '写真の確認へ戻る', summary: '写真のそろい具合', rate: 'そろいました', reminderHead: '催促の文面', reminderSubject: '【再送】撮影のお願い', captured: '撮影完了', missing: '不足', damage: '損傷', unit: '枚',
     publish: 'レポート発行', publishing: '発行中…', viewReport: '発行したレポートを見る', published: 'レポートを発行しました', pdf: 'PDF ダウンロード',
     kicker: '作業写真レポート', verified: '確認済み', verifiedSub: 'MTL Japan', rateT: '完了率', photos: '写真', damageT: '損傷', seal: 'シール番号',
     publishedBy: '発行', locked: '発行時点の写真で固定', shareViewer: 'お客様・代理店へ送る',

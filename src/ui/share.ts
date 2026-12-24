@@ -14,6 +14,13 @@ export function lineHref(text: string, url: string, mobile: boolean): string {
   return `https://social-plugins.line.me/lineit/share?url=${enc(url)}&text=${enc(body)}`;
 }
 
+/** 海外で使われるアプリ。宛先は開いたアプリの中で選ぶ。 */
+export const whatsappHref = (text: string) => `https://wa.me/?text=${enc(text)}`;
+export function telegramHref(text: string, url: string): string {
+  const body = text.split('\n').filter((l) => l.trim() !== url).join('\n').trim();
+  return `https://t.me/share/url?url=${enc(url)}&text=${enc(body)}`;
+}
+
 /** Windows では長い mailto が開かないことがある。超えるときは題名とリンクだけを渡す。 */
 const MAILTO_MAX = 1900;
 export function mailHref(to: string, subject: string, text: string, url: string, mobile: boolean): { href: string; short: boolean } {
