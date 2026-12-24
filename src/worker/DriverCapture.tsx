@@ -9,19 +9,21 @@ import { SampleNote } from '../ui/SampleNote';
 import { SlotDiagram } from '../ui/SlotDiagram';
 import { C, FONT } from '../ui/tokens';
 import type { DriverCargo, DriverClient, DriverJob } from './driverClient';
+import { SendFlow } from './SendFlow';
+import { SEND_TEXT, type SendText } from './sendText';
 import { drainShots } from './sendPhoto';
 import { DRIVER_LANGS, DRIVER_TEXT, initialLang, saveLang, type DriverLang, type DriverText } from './driverText';
 import { useShooter, type Tile } from './useShooter';
 
 /**
  * 配送ドライバー用。荷物と、サイン済みの受領書を撮るだけ。
- * 名前の入力も送信ボタンもない。2つそろうと「完了」と分かる。
+ * 名前の入力はない。撮って「送信する」を押し、確認すると届く。
  */
 export function DriverCapture({ client = getDriverClient(), sample }: { client?: DriverClient; sample?: boolean } = {}) {
   const token = useParams().token ?? '';
   const { search } = useLocation();
   const [lang, setLang] = useState<DriverLang>(() => initialLang(search));
-  const t = DRIVER_TEXT[lang];
+  const t = DRIVER_TEXT[lang]; const s = SEND_TEXT[lang];
   useEffect(() => { const was = document.documentElement.lang; document.documentElement.lang = lang; return () => { document.documentElement.lang = was; }; }, [lang]);
   const head = (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
@@ -37,7 +39,7 @@ export function DriverCapture({ client = getDriverClient(), sample }: { client?:
   const [job, setJob] = useState<DriverJob | null>(null);
   const [bad, setBad] = useState<'link' | 'net' | null>(null);
   const [activeId, setActiveId] = useState('');
-  const { tiles, online, known, add } = useShooter({ client, token, sample, pod: true });
+  const { tiles, online, known, add, remove, send } = useShooter({ client, token, sample, pod: true });
 
   useEffect(() => {
     let off = false;
@@ -59,10 +61,11 @@ export function DriverCapture({ client = getDriverClient(), sample }: { client?:
   const of = (c: DriverCargo, k: string) => tiles.filter((x) => x.containerId === c.id && x.slotKey === k);
   const count = (c: DriverCargo, k: 'cargo' | 'doc') => c[k] + of(c, POD[k]).filter((x) => x.state === 'sent').length;
   const done = (c: DriverCargo) => count(c, 'cargo') > 0 && count(c, 'doc') > 0;
-  const busy = tiles.filter((x) => x.state === 'sending').length;
   const waiting = tiles.filter((x) => x.state === 'waiting').length;
   const failed = tiles.some((x) => x.state === 'failed');
   const rest = job.containers.filter((c) => !done(c));
+  // 撮り始めた貨物のうち、荷物か受領書がまだないもの
+  const missing = [...new Set(job.containers.filter((c) => tiles.some((x) => x.containerId === c.id && x.state !== 'sent')).flatMap((c) => (['cargo', 'doc'] as const).filter((k) => !c[k] && !of(c, POD[k]).length).map((k) => (job.containers.length > 1 ? `${name(c)} ${t[k]}` : t[k]))))];
   const cam = (k: string) => (
     <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { add(e.target.files, active.id, k); e.target.value = ''; }} />
   );
@@ -75,7 +78,7 @@ export function DriverCapture({ client = getDriverClient(), sample }: { client?:
           <div style={{ minWidth: 0 }}><h2 style={sx.title}>{title}</h2><div style={{ fontSize: 13.5, color: C.text }}>{ok ? t.arrived(count(active, k)) : hint}</div></div>
           {!shots.length && !ok && <span style={{ marginLeft: 'auto' }}><SlotDiagram slotKey={POD[k]} width={76} /></span>}
         </div>
-        {shots.length > 0 && <Shots t={t} tiles={shots} large={k === 'doc'} />}
+        {shots.length > 0 && <Shots t={t} s={s} onRemove={remove} tiles={shots} large={k === 'doc'} />}
         {shots.length > 0 && after}
         <label style={ok || shots.length ? sx.again : sx.shoot}>{ok || shots.length ? t.again : t.shoot}{cam(POD[k])}</label>
       </section>
@@ -99,27 +102,28 @@ export function DriverCapture({ client = getDriverClient(), sample }: { client?:
       {step(2, 'doc', t.doc, t.docHint,
         <p style={{ margin: '8px 0 0', fontSize: 13.5 }}>{t.docCheck}</p>)}
 
-      <div role="status" style={{ ...sx.status, ...(waiting || !online || failed ? { background: C.cautionTint } : done(active) && !busy ? { background: C.teal, color: C.white } : {}) }}>
-        {failed ? t.statusFailed
+      <div role="status" style={{ ...sx.status, ...(waiting || !online || failed ? { background: C.cautionTint } : done(active) ? { background: C.teal, color: C.white } : {}) }}>
+        {failed ? s.leftText
           : waiting || !online ? t.statusWaiting(waiting)
-          : busy ? t.statusBusy(busy)
           : done(active) ? <><b style={{ fontSize: 18 }}>{t.doneTitle}</b><div>{rest.length ? t.doneRest(rest.length) : t.doneText}</div></>
-          : t.statusIdle}
+          : s.idle}
       </div>
 
       <label style={sx.ng}>{t.ng}{cam(POD.ng)}</label>
-      {of(active, POD.ng).length > 0 && <Shots t={t} tiles={of(active, POD.ng)} />}
+      {of(active, POD.ng).length > 0 && <Shots t={t} s={s} onRemove={remove} tiles={of(active, POD.ng)} />}
+      <SendFlow tiles={tiles} send={send} t={s} missing={missing} note={rest.length && rest.length < job.containers.length ? t.doneRest(rest.length) : null} sample={sample} />
     </PageShell>
   );
 }
 
-function Shots({ t, tiles, large }: { t: DriverText; tiles: Tile[]; large?: boolean }) {
+function Shots({ t, s, onRemove, tiles, large }: { t: DriverText; s: SendText; onRemove: (id: string) => void; tiles: Tile[]; large?: boolean }) {
   return (
     <ul style={{ ...sx.grid, gridTemplateColumns: large ? '1fr' : 'repeat(3, minmax(0, 1fr))' }}>
       {tiles.map((x, i) => (
-        <li key={x.id} style={{ minWidth: 0 }}>
+        <li key={x.id} style={{ minWidth: 0, position: 'relative' }}>
           <img src={x.url} alt={t.photoAlt} style={{ ...sx.img, ...(large ? { objectFit: 'contain', aspectRatio: 'auto', maxHeight: i ? 120 : 320 } : {}) }} />
-          <span style={{ fontSize: 12, color: x.state === 'sent' ? C.positive : x.state === 'sending' ? C.text : C.negative }}>{t[x.state]}</span>
+          {x.state !== 'sent' && x.state !== 'sending' && <button type="button" aria-label={s.remove} onClick={() => onRemove(x.id)} style={sx.x}>×</button>}
+          <span style={{ fontSize: 12, color: x.state === 'sent' ? C.positive : x.state === 'sending' || x.state === 'ready' ? C.text : C.negative }}>{x.state === 'ready' ? s.ready : t[x.state]}</span>
         </li>
       ))}
     </ul>
@@ -143,6 +147,7 @@ const sx = {
   again: { ...btn, minHeight: 48, border: `1px solid ${C.lineStrong}`, background: C.white, fontSize: 14 } as const,
   ng: { ...btn, minHeight: 50, padding: '6px 12px', textAlign: 'center' as const, border: `1px solid ${C.negative}`, color: C.negative, background: C.white, fontSize: 14 } as const,
   status: { marginTop: 16, padding: '12px 14px', background: C.surfaceAlt, fontSize: 13.5, lineHeight: 1.6 } as const,
+  x: { position: 'absolute' as const, top: 4, right: 4, width: 36, height: 36, padding: 0, border: 0, borderRadius: 999, background: 'rgba(15,27,38,.78)', color: C.white, fontSize: 22, lineHeight: '36px', cursor: 'pointer' } as const,
   grid: { listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gap: 8 } as const,
   img: { display: 'block', width: '100%', aspectRatio: '4 / 3', objectFit: 'cover' as const, borderRadius: 4, background: C.surfaceAlt } as const,
 };

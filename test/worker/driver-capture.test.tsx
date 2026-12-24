@@ -7,6 +7,7 @@ import { ReviewPanel } from '../../src/admin/ReviewPanel';
 import { createInMemoryDriverClient } from '../../src/worker/driverClient';
 import { DRIVER_LANGS, DRIVER_TEXT, initialLang } from '../../src/worker/driverText';
 import { langOfPlace } from '../../src/domain/placeLang';
+import { SEND_TEXT } from '../../src/worker/sendText';
 import { DriverCapture } from '../../src/worker/DriverCapture';
 import { buildViewerManifest } from '../../src/domain/viewer';
 import { buildDriverRequest, buildReport } from '../../src/domain/requestText';
@@ -17,7 +18,7 @@ vi.mock('../../src/worker/sendPhoto', () => ({
   drainShots: async () => {},
   sendPhoto: async (client: any, s: any) => client.insertPhoto(s.token, { containerId: s.containerId, slotKey: s.slotKey, displayPath: 'd', thumbPath: 't', fileHash: `h${++send.n}`, byteSize: 1, capturedAt: s.capturedAt }),
 }));
-vi.mock('../../src/worker/offlineQueue', () => ({ enqueueShot: async () => {}, pendingShots: async () => [] }));
+vi.mock('../../src/worker/offlineQueue', () => ({ enqueueShot: async () => {}, pendingShots: async () => [], draftShots: async () => [], dropShot: async () => {} }));
 beforeEach(() => { localStorage.clear(); URL.createObjectURL = () => 'blob:x'; });
 
 async function job(tpl = 'tpl-import_lcl', nos = ['IN-1']) {
@@ -32,18 +33,25 @@ const open = (repo: ReturnType<typeof createInMemoryAdminRepo>, token: string, q
   return render(<MemoryRouter initialEntries={[`/d/${token}${q}`]}><Routes><Route path="/d/:token" element={<DriverCapture client={client} />} /></Routes></MemoryRouter>);
 };
 const shoot = (el: HTMLElement) => fireEvent.change(el, { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg', lastModified: Date.parse('2026-12-24T06:00:00Z') })] } });
+const yes = async () => { fireEvent.click(await screen.findByRole('button', { name: /^送信する/ })); fireEvent.click(screen.getByRole('button', { name: 'はい、送信する' })); await screen.findByRole('dialog', { name: '問題なく送信できました' }); };
 const panel = (repo: ReturnType<typeof createInMemoryAdminRepo>, id: string) => render(<ReviewPanel workOrderId={id} repo={repo} onBack={() => {}} thumbUrls={async () => ({})} signViewer={async () => ({})} />);
 
-test('two photos complete a delivery; nothing to type and no send button', async () => {
+test('photo of the cargo and of the signed receipt, one confirm, and the delivery is recorded', async () => {
   const { repo, token, sum } = await job();
   open(repo, token);
   const cams = await screen.findAllByLabelText('撮影する');
   expect(cams).toHaveLength(2);
-  expect(screen.queryByRole('textbox')).toBeNull(); expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
   shoot(cams[0]);
-  await waitFor(async () => expect((await sum()).pod).toMatchObject({ cargo: 1, doc: 0, complete: false }));
-  shoot(await screen.findByLabelText('撮影する'));
-  expect(await screen.findByText('配達の記録が届きました')).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: '送信する(1枚)' }));
+  expect(screen.getByText('「サイン済みの受領書」の写真がまだありません。')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'いいえ' }));
+  shoot(screen.getByLabelText('撮影する'));
+  fireEvent.click(await screen.findByRole('button', { name: '送信する(2枚)' }));
+  expect(screen.queryByText(/まだありません/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'いいえ' }));
+  expect((await sum()).pod).toMatchObject({ cargo: 0, doc: 0 });
+  await yes();
   expect((await sum()).pod).toMatchObject({ cargo: 1, doc: 1, complete: true });
 });
 
@@ -51,9 +59,9 @@ test('several cargoes are tracked one by one', async () => {
   const { repo, token, sum } = await job('tpl-delivery', ['A', 'B']);
   open(repo, token);
   shoot((await screen.findAllByLabelText('撮影する'))[0]);
-  await screen.findByText('1枚 届いています');
-  shoot(screen.getByLabelText('撮影する'));
-  expect(await screen.findByText(/残り1件/)).toBeInTheDocument();
+  shoot(await screen.findByLabelText('撮影する'));
+  await yes();
+  expect(screen.getAllByText(/残り1件/).length).toBeGreaterThan(0);
   expect((await sum()).pod.complete).toBe(false);
 });
 
@@ -62,7 +70,7 @@ test('driver link still works after the report is issued, and the office can ref
   const { viewerToken } = await repo.publish(order.id, buildViewerManifest((await repo.getWorkOrderReview(order.id))!, {}));
   const v = open(repo, token);
   shoot((await screen.findAllByLabelText('撮影する'))[1]);
-  await screen.findByText('1枚 届いています');
+  await yes();
   v.unmount();
   panel(repo, order.id);
   fireEvent.click(await screen.findByRole('button', { name: 'レポートを更新する' }));
@@ -126,6 +134,14 @@ test('office picks the language: message and link change together', async () => 
   fireEvent.click(screen.getByText('中文'));
   expect(screen.getByTestId('driver-link').textContent).toContain(`/d/${token}?lang=zh`);
   expect(document.querySelector('textarea')!.value).toContain('收货人签字的签收单');
+});
+
+test('every language has the full send flow', () => {
+  for (const { code } of DRIVER_LANGS) {
+    const all = JSON.stringify(SEND_TEXT[code], (_, v) => (typeof v === 'function' ? v(2, 3) : v));
+    expect(Object.keys(SEND_TEXT[code])).toEqual(Object.keys(SEND_TEXT.ja));
+    if (code !== 'ja') expect(all).not.toMatch(/[\u3040-\u30fa]/);
+  }
 });
 
 test('no Japanese is left in the other languages', () => {
