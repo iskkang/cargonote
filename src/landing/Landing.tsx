@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Brand } from '../ui/kit';
 import { SlotDiagram } from '../ui/SlotDiagram';
+import { HeroScene } from './HeroScene';
 import { SampleBoard } from './SampleBoard';
 import { slotInstruction, slotLabel } from '../domain/slotText';
 import { FLOWS, STAGE_SHOTS, type FlowKey } from '../domain/flows';
@@ -18,8 +19,8 @@ const QA: [string, string][] = [
 
 // 実際に公開した変更だけを書く。
 const LOG: [string, string][] = [
-  ['2026.12.24', 'レポートを LINE・メールで送るとき、番号・作業日・異常の有無が文面に入るようにしました。見本も用意しました。'],
-  ['2026.12.24', '輸出・輸入・保管の流れに対応。個数・ラベル・外装・包装の検品結果と、置き場、保管日数を記録できるようにしました。異常の種類と対象個数、寸法・重量、引き渡した相手も残せます。'],
+  ['2026.12.24', 'LINE・メールの文面に番号と異常の有無が入るようになりました。'],
+  ['2026.12.24', '輸出・輸入・保管の流れに対応しました。'],
   ['2026.12.24', '日本発の一般輸出向けの撮影項目を追加しました。'],
   ['2026.08.06', '画面をすべて日本語にしました。'],
   ['2026.07.05', '積付計算に、複数コンテナと積み重ね制限を追加しました。'],
@@ -33,17 +34,27 @@ export function Landing() {
       <header className="lp-head"><div className="lp-in">
         <Brand />
         <nav aria-label="メニュー">
-          <a href="#shots">確認する内容</a><a href="#flow">使い方</a><a href="#log">更新履歴</a>
-          <button type="button" className="lp-btn" onClick={() => nav('/admin')}>ログイン</button>
+          <a href="/sample">見本</a><a href="#shots">確認する内容</a><a href="#qa">よくあるご質問</a>
+          <button type="button" className="lp-btn lp-btn-line" onClick={() => nav('/admin')}>ログイン</button>
         </nav>
       </div></header>
 
       <main>
-        <div className="lp-in lp-top">
-          <h1>貨物が倉庫に入ってから出るまでを、写真と検品で残す。</h1>
-          <p className="lp-lead">倉庫にリンクを送ると、確認する項目と撮る箇所が工程ごとに表示されます。結果は届いた順に事務所の一覧へ反映されます。</p>
+        <div className="lp-hero"><div className="lp-in">
+          <div className="lp-copy">
+            <h1>倉庫の検品と写真を、リンクひとつで受け取る。</h1>
+            <p className="lp-lead">倉庫へリンクを送ると、現場の方がスマートフォンで確認して撮影します。結果は番号と異常の有無が分かる形で届きます。現場の方も受け取る方も、アプリやログインは要りません。</p>
+            <div className="lp-cta"><a className="lp-btn lp-btn-big" href="/sample">見本を見る</a><a href="mailto:sales_japan@mtlship.com">利用について問い合わせる</a></div>
+            <p className="lp-scope">輸出(航空・FCL・LCL)、輸入、保管に対応</p>
+          </div>
+          <HeroScene />
+        </div></div>
+
+        <section className="lp-sec lp-first"><div className="lp-in">
+          <h2>事務所では、期限の近い順に並びます</h2>
+          <p className="lp-note">CUT や搬入期限までに何が残っているか、どの貨物に異常があるかが一覧で分かります。</p>
           <div className="lp-sample"><SampleBoard /></div>
-        </div>
+        </div></section>
 
         <section className="lp-sec" id="shots"><div className="lp-in">
           <h2>確認する内容</h2>
@@ -65,46 +76,20 @@ export function Landing() {
           </ol>
         </div></section>
 
-        <section className="lp-sec" id="flow"><div className="lp-in lp-two">
-          <div>
-            <h2>作業する方(倉庫・荷主)</h2>
-            <ol>
-              <li>メールか LINE で届いたリンクを、スマートフォンで開きます。</li>
-              <li>いまの工程を選び、個数や外装の状態を入力します。</li>
-              <li>図のとおりに写真を撮って、提出します。続きの工程は後日でもかまいません。</li>
-            </ol>
-            <p className="lp-note" style={{ marginTop: 14 }}>あとから破損や数量違いの申し出があったとき、どの時点の状態かを示す記録になります。</p>
-          </div>
-          <div>
-            <h2>受け取る方(お客様・代理店)</h2>
-            <ol>
-              <li>届いたリンクを開くと、検品結果と写真が一つの画面に並びます。写真には撮影日時が付きます。</li>
-              <li>必要な写真だけを選んで保存したり、全体を PDF にしたりできます。</li>
-            </ol>
-            <p className="lp-note" style={{ marginTop: 14 }}>写真をパソコンに移してメールに添付する作業は要りません。</p>
-          </div>
-        </div></section>
-
-        <section className="lp-sec"><div className="lp-in">
-          <h2>見本</h2>
-          <p style={{ margin: 0 }}><a href="/sample">届くレポートと、作業する方の画面を試す</a></p>
-        </div></section>
-
-        <section className="lp-sec"><div className="lp-in">
+        <section className="lp-sec" id="qa"><div className="lp-in">
           <h2>よくあるご質問</h2>
           <dl className="lp-qa">{QA.map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}</dl>
         </div></section>
 
-        <section className="lp-sec" id="log"><div className="lp-in">
-          <h2 style={{ marginBottom: 14 }}>更新履歴</h2>
-          <dl className="lp-log">{LOG.map(([d, t]) => <Fragment key={t}><dt>{d}</dt><dd>{t}</dd></Fragment>)}</dl>
-        </div></section>
       </main>
 
-      <footer className="lp-foot"><div className="lp-in">
+      <footer className="lp-foot">
+        <div className="lp-in lp-news"><b>更新履歴</b><dl>{LOG.slice(0, 3).map(([d, t]) => <Fragment key={t}><dt>{d}</dt><dd>{t}</dd></Fragment>)}</dl></div>
+        <div className="lp-in">
         <span>ConCheck 運営 <a href="https://jpn.mtlship.com">MTL Japan</a></span>
         <span>ご利用のお問い合わせ <a href="mailto:sales_japan@mtlship.com">sales_japan@mtlship.com</a></span>
-      </div></footer>
+        </div>
+      </footer>
     </div>
   );
 }
