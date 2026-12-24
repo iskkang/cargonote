@@ -1,10 +1,35 @@
 import { defineConfig } from 'vitest/config';
+import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/**
+ * LINE やメールのリンク先カードは JavaScript を動かさずに HTML だけを読む。
+ * 共有するリンクの種類ごとに、題名と説明だけを変えた HTML を書き出す(振り分けは vercel.json)。
+ */
+const SHARE: Record<string, { title: string; desc: string; index?: boolean }> = {
+  'share-report': { title: '作業写真レポート', desc: '貨物の検品結果と作業写真です。ログインなしでご覧いただけます。' },
+  'share-work': { title: '貨物の検品・写真撮影のお願い', desc: 'スマートフォンで開くと、確認する項目と撮影する箇所が表示されます。アプリもログインも不要です。' },
+  'share-sample': { title: 'ConCheck の見本', desc: '届くレポートと、作業する方の画面をお試しいただけます。', index: true },
+};
+const sharePages = (): Plugin => ({
+  name: 'share-pages', apply: 'build', enforce: 'post',
+  generateBundle(_, bundle) {
+    const page = bundle['index.html'];
+    if (page?.type !== 'asset') return;
+    const html = String(page.source);
+    for (const [name, p] of Object.entries(SHARE)) {
+      this.emitFile({ type: 'asset', fileName: `${name}.html`, source: html
+        .replace(/<title>.*?<\/title>/, `<title>${p.title}</title>${p.index ? '' : '<meta name="robots" content="noindex" />'}`)
+        .replace(/(<meta property="og:title" content=")[^"]*/, `$1${p.title}`)
+        .replace(/(<meta (?:property="og:description"|name="description") content=")[^"]*/g, `$1${p.desc}`) });
+    }
+  },
+});
+
 export default defineConfig({
   plugins: [
-    react(),
+    react(), sharePages(),
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {

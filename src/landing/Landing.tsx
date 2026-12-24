@@ -18,6 +18,7 @@ const QA: [string, string][] = [
 
 // 実際に公開した変更だけを書く。
 const LOG: [string, string][] = [
+  ['2026.12.24', 'レポートを LINE・メールで送るとき、番号・作業日・異常の有無が文面に入るようにしました。見本も用意しました。'],
   ['2026.12.24', '輸出・輸入・保管の流れに対応。個数・ラベル・外装・包装の検品結果と、置き場、保管日数を記録できるようにしました。異常の種類と対象個数、寸法・重量、引き渡した相手も残せます。'],
   ['2026.12.24', '日本発の一般輸出向けの撮影項目を追加しました。'],
   ['2026.08.06', '画面をすべて日本語にしました。'],
@@ -82,6 +83,11 @@ export function Landing() {
             </ol>
             <p className="lp-note" style={{ marginTop: 14 }}>写真をパソコンに移してメールに添付する作業は要りません。</p>
           </div>
+        </div></section>
+
+        <section className="lp-sec"><div className="lp-in">
+          <h2>見本</h2>
+          <p style={{ margin: 0 }}><a href="/sample">届くレポートと、作業する方の画面を試す</a></p>
         </div></section>
 
         <section className="lp-sec"><div className="lp-in">

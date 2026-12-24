@@ -3,6 +3,8 @@ import { useParams } from 'react-router-dom';
 import type { ViewerClient } from './viewerClient';
 import { getViewerClient } from '../admin/repoFactory';
 import type { ViewerManifest, ViewerContainer, ViewerPhoto } from '../domain/viewer';
+import { SlotDiagram } from '../ui/SlotDiagram';
+import { SampleNote } from '../ui/SampleNote';
 import { PageShell, Brand, Card, Button } from '../ui/kit';
 import { CheckTable, takenAt } from '../ui/CheckTable';
 import { C, R, SH, FONT } from '../ui/tokens';
@@ -22,7 +24,7 @@ async function downloadOne(url: string, name: string) {
   }
 }
 
-export function ViewerGallery({ client = getViewerClient() }: { client?: ViewerClient } = {}) {
+export function ViewerGallery({ client = getViewerClient(), sample }: { client?: ViewerClient; sample?: boolean } = {}) {
   const { token } = useParams();
   const [manifest, setManifest] = useState<ViewerManifest | null>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'invalid'>('loading');
@@ -76,16 +78,17 @@ export function ViewerGallery({ client = getViewerClient() }: { client?: ViewerC
         </header>
 
         {/* Export bar */}
+        {sample && <SampleNote>受け取る方に届くレポートの見本です。貨物は架空のもので、写真の代わりに図を入れています。</SampleNote>}
         <div style={sx.exportBar} className="no-print">
-          <label style={sx.selAll}>
+          {sample ? <a href="/sample" style={{ color: C.teal, fontWeight: 700, fontSize: 14 }}>見本の一覧へ戻る</a> : <label style={sx.selAll}>
             <input type="checkbox" checked={allSelected} onChange={toggleAll} />
             {t.selectAll}
-          </label>
+          </label>}
           <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button variant="ghost" onClick={() => window.print()}>印刷・PDF 保存</Button>
-          <Button onClick={downloadSelected} disabled={selected.size === 0}>
+          {!sample && <Button onClick={downloadSelected} disabled={selected.size === 0}>
             {t.download}{selected.size ? ` (${selected.size})` : ''}
-          </Button>
+          </Button>}
           </span>
         </div>
 
@@ -138,6 +141,7 @@ function PhotoCard({ photo, containerNo, checked, onToggle, lang }: {
   return (
     <div style={sx.card}>
       <div style={sx.imgWrap}>
+        {!photo.thumbUrl ? <span style={{ display: 'flex', alignItems: 'center', height: '100%', padding: 12, boxSizing: 'border-box' }}><SlotDiagram slotKey={photo.slotKey ?? ''} width="100%" title={label} /></span> : <>
         <input type="checkbox" checked={checked} onChange={onToggle} aria-label={label} style={sx.check} />
         <a href={photo.displayUrl} target="_blank" rel="noreferrer">
           <img src={photo.thumbUrl} alt={label} style={sx.thumb} />
@@ -145,6 +149,7 @@ function PhotoCard({ photo, containerNo, checked, onToggle, lang }: {
         <button type="button" title="↓" aria-label={label}
           onClick={() => downloadOne(photo.displayUrl, `${containerNo}-${label || 'photo'}.jpg`)}
           style={sx.dl}>↓</button>
+        </>}
       </div>
       <div style={sx.tagRow}>
         <span style={sx.tag}>{label}</span>

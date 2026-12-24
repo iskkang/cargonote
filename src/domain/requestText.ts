@@ -1,5 +1,6 @@
 import { shortDate } from './cut';
 import type { Flow } from './flows';
+import type { ViewerManifest } from './viewer';
 import { isPendingNo, type WorkKind } from './workKind';
 
 export interface RequestInput {
@@ -46,4 +47,35 @@ export function buildReminder(i: RequestInput, missing: number): string {
         'すでに作業がお済みの場合は、お手元の写真の有無だけでもお知らせください。', '',
     'よろしくお願いいたします。', 'MTL Japan',
   ].filter((l, n, a) => !(l === '' && a[n - 1] === '')).join('\n');
+}
+
+const md = (iso: string) => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()}`; };
+
+/** 結果のお知らせ。リンクを開く前に、トーク画面だけで何の貨物がどうだったか分かるようにする。 */
+export function buildReport(m: ViewerManifest, link: string): string {
+  const photos = m.containers.flatMap((c) => c.photos);
+  const many = m.containers.length > 1;
+  const nos = m.containers.map((c) => c.containerNo).filter((n) => !isPendingNo(n));
+  const seals = m.containers.map((c) => c.sealNo).filter(Boolean);
+  const days = new Map<string, string>();
+  for (const p of photos) if (p.stage && p.slotKey !== 'damage' && p.capturedAt && (days.get(p.stage) ?? '9') > p.capturedAt) days.set(p.stage, p.capturedAt);
+  const checks = m.containers.flatMap((c) => (c.checks ?? []).map((r) => ({ ...r, no: c.containerNo })));
+  const ng = checks.filter((r) => r.ng);
+  const damage = photos.filter((p) => p.slotKey === 'damage').length;
+  return [
+    '【作業写真レポート】', [m.flowLabel, m.customer].filter(Boolean).join(' / '), '',
+    ...[
+    nos.length ? `番号:${nos.slice(0, 5).join('、')}${nos.length > 5 ? ` ほか${nos.length - 5}件` : ''}` : '',
+    seals.length ? `シール:${seals.slice(0, 5).join('、')}${seals.length > 5 ? ` ほか${seals.length - 5}件` : ''}` : '',
+    m.bookingNo ? `${m.referenceLabel ?? 'Booking No.'}:${m.bookingNo}` : '',
+    m.vessel ? `${m.carrierLabel ?? '本船・次航'}:${m.vessel}` : '',
+    m.cargo ? `貨物:${m.cargo}` : '',
+    days.size ? `作業:${[...days].map(([s, d]) => `${s} ${md(d)}`).join('、')}` : '',
+    `写真:${photos.length}枚${damage ? `(うち損傷・追加 ${damage}枚)` : ''}`,
+    ng.length ? `検品:異常 ${ng.length}件` : checks.length ? '検品:異常なし' : '',
+    ...ng.slice(0, 5).map((r) => `・${many ? `${r.no} ` : ''}${r.stage} ${r.label} ${r.value.replace('異常あり:', '')}`),
+    ng.length > 5 ? `ほか${ng.length - 5}件はレポートをご覧ください。` : '',
+    ].filter(Boolean),
+    '', '写真と検品結果はこちら(ログイン不要)', link, '', 'MTL Japan',
+  ].join('\n');
 }

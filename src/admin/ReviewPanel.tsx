@@ -14,7 +14,7 @@ import { analyzeReview, type AiReview, type AiIssue } from './ai';
 import { useT } from './i18n';
 import { SlotDiagram } from '../ui/SlotDiagram';
 import { RequestMessage } from '../ui/RequestMessage';
-import { buildReminder } from '../domain/requestText';
+import { buildReminder, buildReport } from '../domain/requestText';
 import { kindOf } from '../domain/workKind';
 import { checkResults, flowOf, slotsOf } from '../domain/flows';
 import { cargoText } from '../domain/viewer';
@@ -199,7 +199,7 @@ export function ReviewPanel({
         </Card>
         <Card style={{ marginTop: 12, maxWidth: 720 }}>
           <div style={{ fontSize: 12, color: C.text, marginBottom: 6 }}>{t.review.shareViewer}</div>
-          <ShareLinkBar url={viewerLink} title={t.review.published} testId="viewer-link" />
+          <RequestMessage text={buildReport(buildViewerManifest(review, {}), viewerLink)} subject={`作業写真レポート ${firstContainer?.containerNo ?? ''}`} email={review.customer?.email} url={viewerLink} testId="viewer-link" />
         </Card>
       </section>
     );
@@ -313,7 +313,7 @@ export function ReviewPanel({
       {remind && missing > 0 && workerLink && (
         <Card style={{ marginTop: 18 }}>
           <div style={{ fontWeight: 700, marginBottom: 10 }}>{t.review.reminderHead}</div>
-          <RequestMessage text={reminder} subject={`${t.review.reminderSubject} ${firstContainer?.containerNo ?? ''}`} email={o.assigneeEmail} />
+          <RequestMessage text={reminder} subject={`${t.review.reminderSubject} ${firstContainer?.containerNo ?? ''}`} email={o.assigneeEmail} url={workerLink} />
         </Card>
       )}
 

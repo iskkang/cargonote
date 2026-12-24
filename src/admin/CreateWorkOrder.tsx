@@ -5,7 +5,6 @@ import { FLOWS, FLOW_ORDER, GROUP_LABEL, flowOf, type FlowGroup, type FlowKey } 
 import { cargoText } from '../domain/viewer';
 import { kindOf, pendingNos, type WorkKind } from '../domain/workKind';
 import { RequestMessage } from '../ui/RequestMessage';
-import { QRCodeSVG } from 'qrcode.react';
 import type { AdminRepo } from './repo';
 import type { LoadPlan } from './loadPlan';
 import type { Customer, WorkTypeTemplate } from '../domain/types';
@@ -13,7 +12,6 @@ import { Field, Button, Select, inputStyle } from '../ui/kit';
 import { useToast } from '../ui/overlays';
 import { useT } from './i18n';
 import { C, FONT } from '../ui/tokens';
-import { ShareLinkBar } from '../ui/ShareLinkBar';
 import type { WorkOrderPreviewData } from './WorkOrderPreview';
 
 export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewChange, onDone, plan, onClearPlan, defaultFlow }: {
@@ -135,17 +133,7 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
         <strong style={{ fontSize: 17 }}>{t.create.successTitle}</strong>
         <div style={{ fontSize: 14, color: C.text, margin: '4px 0 18px' }}>{created.customer} / {created.containerNo}。{t.create.successSub}</div>
         <div style={crd.miniLabel}>{t.create.requestHead}</div>
-        <RequestMessage text={created.request} subject={`${t.create.requestSubject}${created.containerNo}`} email={created.email} />
-        <div style={crd.split}>
-          <div style={{ flex: 1, minWidth: 220 }}>
-            <div style={crd.miniLabel}>{t.create.sendWorker}</div>
-            <ShareLinkBar url={created.link} title="撮影のお願い" testId="worker-link" />
-          </div>
-          <div style={crd.qrBox}>
-            <QRCodeSVG value={created.link} size={112} bgColor="#ffffff" fgColor={C.navy} />
-            <div style={{ fontSize: 12, color: C.text, marginTop: 6 }}>{t.create.scan}</div>
-          </div>
-        </div>
+        <RequestMessage text={created.request} subject={`${t.create.requestSubject}${created.containerNo}`} email={created.email} url={created.link} testId="worker-link" />
         <div style={{ display: 'flex', gap: 8, marginTop: 18, justifyContent: 'flex-end' }}>
           <Button variant="ghost" onClick={reset}>{t.create.oneMore}</Button>
           {onDone && <Button onClick={onDone}>{t.create.toBoard}</Button>}
@@ -247,8 +235,6 @@ const crd = {
   kind: { fontFamily: FONT.sans, fontSize: 14, fontWeight: 700, padding: '9px 18px', marginRight: 6, border: `1px solid ${C.line}`, borderBottom: 0, borderRadius: '4px 4px 0 0', background: C.surfaceAlt, color: C.text, cursor: 'pointer' } as const,
   kindOn: { background: C.navy, color: C.white } as const,
   two: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0 16px' } as const,
-  split: { display: 'flex', gap: 20, flexWrap: 'wrap' as const, alignItems: 'flex-start', marginTop: 20, paddingTop: 18, borderTop: `1px solid ${C.line}` } as const,
-  qrBox: { textAlign: 'center' as const, fontFamily: FONT.sans } as const,
   flow: { display: 'flex', flexDirection: 'column' as const, gap: 3, width: '100%', textAlign: 'left' as const, padding: '10px 12px', marginBottom: 6, border: `1px solid ${C.lineStrong}`, borderRadius: 4, background: C.white, color: C.textStrong, fontFamily: FONT.sans, fontSize: 14, cursor: 'pointer' } as const,
   flowOn: { background: C.tealTint, border: `1px solid ${C.teal}` } as const,
   chips: { display: 'flex', flexWrap: 'wrap' as const, gap: 6 } as const,

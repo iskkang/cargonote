@@ -9,6 +9,7 @@ import { iso6346Valid } from '../domain/iso6346';
 import { isPendingNo, kindOf, type WorkKind } from '../domain/workKind';
 import { flowOf, requiredChecks, slotsOf, type Checks, type Stage, type StageKey } from '../domain/flows';
 import { cargoText } from '../domain/viewer';
+import { SampleNote } from '../ui/SampleNote';
 import { ChecksForm } from './ChecksForm';
 import { SlotDiagram } from '../ui/SlotDiagram';
 import { groupByPhase } from '../domain/photoPhase';
@@ -31,7 +32,7 @@ function splitPlate(no: string): { body: string; check: string | null } {
 
 type Step = 'intro' | 'capture' | 'submit';
 
-export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerClient } = {}) {
+export function WorkerCapture({ client = getWorkerClient(), sample }: { client?: WorkerClient; sample?: boolean } = {}) {
   const { token } = useParams();
   const [state, setState] = useState<{ order: WorkOrder; template: WorkTypeTemplate; containers: Container[] } | null>(null);
   const [activeId, setActiveId] = useState<string>('');
@@ -106,6 +107,7 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
   async function updatePending() { try { setPending((await pendingShots()).length); } catch { setPending(0); } }
 
   async function drain() {
+    if (sample) return;
     const items = await pendingShots().catch(() => null);
     if (!items) return;
     for (const it of items) {
@@ -126,6 +128,12 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
 
   async function shoot(slotKey: string, photo: Blob) {
     setError(null);
+    if (sample) {
+      // 見本では写真をどこにも送らない。撮影済みの表示だけを進める。
+      await client.insertPhoto('', { containerId: container.id, slotKey, displayPath: '', thumbPath: '', fileHash: '', byteSize: 0, capturedAt: new Date().toISOString() });
+      await refresh(container.id);
+      return;
+    }
     try {
       await uploadSlotPhoto(photo, { slotKey, containerId: container.id }, {
         makeVariants, sha256Hex,
@@ -166,6 +174,7 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
 
   return (
     <PageShell  style={sx.page}>
+      {sample && <SampleNote>作業する方の画面を試せます。写真も入力内容も送信・保存されません。<a href="/sample" style={{ color: C.teal }}>見本の一覧へ戻る</a></SampleNote>}
       {step === 'intro' && (
         <>
           <div style={sx.header}><Brand /></div>
