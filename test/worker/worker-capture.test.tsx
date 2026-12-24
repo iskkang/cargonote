@@ -39,7 +39,7 @@ test('checklist → submit-check → submit shows the completion dialog', async 
 
 test('shows an error for an unknown token', async () => {
   renderAt('bad');
-  expect(await screen.findByText(/リンクが正しくありません/)).toBeInTheDocument();
+  expect(await screen.findByText(/このリンクは使えません/)).toBeInTheDocument();
 });
 
 test('checklist rows show Japanese text by key even when the stored label is Korean', async () => {

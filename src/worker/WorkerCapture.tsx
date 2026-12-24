@@ -14,11 +14,8 @@ import { ChecksForm } from './ChecksForm';
 import { SlotDiagram } from '../ui/SlotDiagram';
 import { groupByPhase } from '../domain/photoPhase';
 import { DAMAGE_SLOT } from '../domain/review';
-import { makeVariants } from '../lib/image';
-import { sha256Hex } from '../lib/hash';
-import { supabase } from '../lib/supabase';
-import { uploadSlotPhoto } from './uploadPhoto';
-import { enqueueShot, pendingShots, markShotUploaded } from './offlineQueue';
+import { drainShots, sendPhoto } from './sendPhoto';
+import { enqueueShot, pendingShots } from './offlineQueue';
 import { PageShell, Brand, Card, Badge, Button } from '../ui/kit';
 import { C, FONT } from '../ui/tokens';
 
@@ -73,7 +70,7 @@ export function WorkerCapture({ client = getWorkerClient(), sample }: { client?:
 
   if (notFound) return (
     <PageShell  style={sx.page}>
-      <p style={{ color: C.caution, fontFamily: FONT.sans }}>リンクが正しくありません。</p>
+      <p style={{ color: C.caution, fontFamily: FONT.sans }}>このリンクは使えません。作業が完了しているか、リンクが途中で切れている可能性があります。依頼元へご確認ください。</p>
     </PageShell>
   );
   if (!state) return <PageShell  style={sx.page}>{null}</PageShell>;
@@ -108,19 +105,7 @@ export function WorkerCapture({ client = getWorkerClient(), sample }: { client?:
 
   async function drain() {
     if (sample) return;
-    const items = await pendingShots().catch(() => null);
-    if (!items) return;
-    for (const it of items) {
-      try {
-        await uploadSlotPhoto(it.blob, { slotKey: it.slotKey, containerId: it.containerId }, {
-          makeVariants, sha256Hex,
-          storage: { upload: (path, body, opts) => supabase.storage.from('captures').upload(path, body, opts) },
-          insertPhoto: (p) => client.insertPhoto(it.token, p),
-          now: () => new Date().toISOString(),
-        });
-        await markShotUploaded(it.id);
-      } catch { /* still offline — keep it pending */ }
-    }
+    await drainShots(client);
     if (state) for (const c of state.containers) await refresh(c.id);
     await updatePending();
   }
@@ -134,18 +119,14 @@ export function WorkerCapture({ client = getWorkerClient(), sample }: { client?:
       await refresh(container.id);
       return;
     }
+    const capturedAt = new Date().toISOString();
     try {
-      await uploadSlotPhoto(photo, { slotKey, containerId: container.id }, {
-        makeVariants, sha256Hex,
-        storage: { upload: (path, body, opts) => supabase.storage.from('captures').upload(path, body, opts) },
-        insertPhoto: (p) => client.insertPhoto(token ?? '', p),
-        now: () => new Date().toISOString(),
-      });
+      await sendPhoto(client, { token: token ?? '', containerId: container.id, slotKey, blob: photo, capturedAt });
       await refresh(container.id);
     } catch (e) {
       // Offline or upload failed → queue it; it uploads automatically when back online.
       try {
-        await enqueueShot({ id: rid(), token: token ?? '', containerId: container.id, slotKey, blob: photo, capturedAt: new Date().toISOString(), status: 'pending' });
+        await enqueueShot({ id: rid(), token: token ?? '', containerId: container.id, slotKey, blob: photo, capturedAt, status: 'pending' });
         setCapturedBy((prev) => ({ ...prev, [container.id]: Array.from(new Set([...(prev[container.id] ?? []), slotKey])) }));
         await updatePending();
       } catch {

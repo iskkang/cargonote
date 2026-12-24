@@ -1,20 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { slotLabel } from '../domain/slotText';
 import type { AdminRepo } from './repo';
 import type { WorkOrderReview } from '../domain/review';
 import { requiredSlots } from '../domain/template';
 import { checklistStatus } from '../domain/checklist';
-import { DAMAGE_SLOT } from '../domain/review';
+import { DAMAGE_SLOT, FREE_SLOT } from '../domain/review';
 import { createThumbUrls, createSignedViewerUrls } from './thumbs';
 import { buildViewerManifest } from '../domain/viewer';
 import { Card, Button, Badge, Skeleton } from '../ui/kit';
-import { ShareLinkBar } from '../ui/ShareLinkBar';
 import { useConfirm, useToast } from '../ui/overlays';
 import { analyzeReview, type AiReview, type AiIssue } from './ai';
 import { useT } from './i18n';
 import { SlotDiagram } from '../ui/SlotDiagram';
+import { FreePhotos } from './FreePhotos';
+import { RequestChoice } from '../ui/RequestChoice';
 import { RequestMessage } from '../ui/RequestMessage';
-import { buildReminder, buildReport } from '../domain/requestText';
+import { buildQuickRequest, buildReminder, buildReport, buildRequest } from '../domain/requestText';
 import { kindOf } from '../domain/workKind';
 import { checkResults, flowOf, slotsOf } from '../domain/flows';
 import { cargoText } from '../domain/viewer';
@@ -39,6 +40,8 @@ export function ReviewPanel({
   const [publishedToken, setPublishedToken] = useState<string | null>(null);
   const [workerToken, setWorkerToken] = useState<string | null>(null);
   const [remind, setRemind] = useState(false);
+  const [send, setSend] = useState(false);
+  const [compact, setCompact] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -70,6 +73,26 @@ export function ReviewPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workOrderId, repo, reloadKey, startAsReport]);
 
+  // 現場から届いた写真を、開いたままでも反映する。枚数が変わったときだけ差し替える。
+  const ids = (r: WorkOrderReview) => r.containers.map((c) => c.photos.map((p) => `${p.id}${p.slotKey}`).join() + JSON.stringify(c.container)).join('|');
+  async function pull() {
+    const r = await repo.getWorkOrderReview(workOrderId).catch(() => null);
+    if (!r) return;
+    setReview((cur) => (cur && ids(cur) === ids(r) ? cur : r));
+    const missingUrls = r.containers.flatMap((c) => c.photos.flatMap((p) => [p.thumbPath, p.displayPath])).filter((x): x is string => !!x && !urls[x]);
+    if (missingUrls.length) thumbUrls(missingUrls).then((u) => setUrls((v) => ({ ...v, ...u }))).catch(() => {});
+  }
+  const pullRef = useRef(pull); pullRef.current = pull;
+  useEffect(() => {
+    if (publishedToken) return;
+    const id = setInterval(() => { if (document.visibilityState === 'visible') void pullRef.current(); }, 30000);
+    return () => clearInterval(id);
+  }, [publishedToken]);
+  async function move(photoId: string, slotKey: string) {
+    try { await repo.setPhotoSlot(photoId, slotKey); setCompact(true); await pull(); }
+    catch { toast('変更できませんでした。もう一度お試しください。', 'negative'); }
+  }
+
   const viewerLink = publishedToken ? `${location.origin}/v/${publishedToken}` : null;
 
   if (loadError) return (
@@ -99,6 +122,9 @@ export function ReviewPanel({
   }
   const pct = req ? Math.round((cap / req) * 100) : 0;
   const missing = req - cap;
+  const freeCount = review.containers.reduce((n, c) => n + c.photos.filter((p) => p.slotKey === FREE_SLOT).length, 0);
+  // 「撮るだけ」の作業では、撮影箇所の不足を責める表示をしない。
+  const quick = freeCount > 0 || compact;
   const damagePhotos = review.containers.flatMap((c) => c.photos.filter((p) => p.slotKey === DAMAGE_SLOT));
   const damageCount = damagePhotos.length;
   const kind = kindOf(review.template);
@@ -112,10 +138,12 @@ export function ReviewPanel({
     [flow.deadline, o.cutDate ? `${shortDate(o.cutDate)}${o.status === 'published' ? '' : ` ${cutText(o.cutDate)}`}` : ''], [t.board.editDate, o.workDate ? shortDate(o.workDate) : ''],
   ] as [string, string][]).filter(([k, v]) => k && v);
   const workerLink = workerToken ? `${location.origin}/c/${workerToken}` : null;
-  const reminder = workerLink ? buildReminder({
+  const quickLink = workerToken ? `${location.origin}/p/${workerToken}` : null;
+  const req0 = {
     company: review.customer?.name ?? '', person: o.assigneeName, kind, flow, cargo: cargoText(o), nos: review.containers.map((c) => c.container.containerNo), requiredCount: req,
-    bookingNo: o.bookingNo ?? null, vessel: o.vessel ?? null, cutDate: o.cutDate ?? null, warning: null, link: workerLink,
-  }, missing) : '';
+    bookingNo: o.bookingNo ?? null, vessel: o.vessel ?? null, cutDate: o.cutDate ?? null, warning: null,
+  };
+  const reminder = workerLink ? buildReminder({ ...req0, link: workerLink }, missing) : '';
   const thumbList = review.containers.flatMap((c) => c.photos.map((p) => p.thumbPath && urls[p.thumbPath]).filter(Boolean) as string[]);
 
   async function publish() {
@@ -135,6 +163,7 @@ export function ReviewPanel({
     if (!ok) return;
     await repo.revokePublication(workOrderId);
     setPublishedToken(null); setShowReport(false);
+    repo.getWorkerToken(workOrderId).then(setWorkerToken).catch(() => {});
     toast(t.review.revoked, 'positive');
   }
 
@@ -180,8 +209,8 @@ export function ReviewPanel({
           </div>
           <div style={{ padding: 18 }}>
             <div style={sx.tiles}>
-              <Tile label={t.review.rateT} value={`${pct}%`} accent={C.positive} />
-              <Tile label={t.review.photos} value={`${cap}/${req}`} />
+              {!freeCount && <Tile label={t.review.rateT} value={`${pct}%`} accent={C.positive} />}
+              <Tile label={t.review.photos} value={freeCount ? `${cap + freeCount + damageCount}枚` : `${cap}/${req}`} />
               <Tile label={t.review.damageT} value={`${damageCount}`} accent={damageCount ? C.negative : undefined} />
               <Tile label={t.review.seal} value={firstContainer?.sealNo || '—'} />
             </div>
@@ -227,12 +256,13 @@ export function ReviewPanel({
                 </Button>
               </div>
               <AiReviewCard result={ai[container.id]} t={t} />
-              {flow.stages.map((st) => (
+              <FreePhotos photos={photos} slots={slots} flow={flow} urls={urls} readOnly={!!publishedToken} onMove={move} onZoom={setLightbox} />
+              {flow.stages.filter((st) => !quick || slotsOf(st, slots).some((s) => photos.some((p) => p.slotKey === s.key)) || checkResults({ ...flow, stages: [st] }, container.checks, expectedQty).length > 0).map((st) => (
                 <div key={st.key} style={{ marginBottom: 18 }}>
                 {flow.stages.length > 1 && <div style={sx.stageHead}>{st.label}</div>}
                 <CheckTable rows={checkResults({ ...flow, stages: [st] }, container.checks, expectedQty)} />
               <div style={sx.grid}>
-                {slotsOf(st, slots).map((slot, i) => {
+                {slotsOf(st, slots).filter((s) => !quick || photos.some((p) => p.slotKey === s.key)).map((slot, i) => {
                   const photo = photos.find((p) => p.slotKey === slot.key);
                   const url = photo?.thumbPath ? urls[photo.thumbPath] : undefined;
                   const large = (photo?.displayPath && urls[photo.displayPath]) || url;
@@ -248,6 +278,7 @@ export function ReviewPanel({
                       <div style={sx.plabel}>{slotLabel(slot.key, slot.label)}</div>
                       {photo?.capturedAt && <div style={{ fontSize: 11.5, color: C.text, marginBottom: 4 }}>{takenAt(photo.capturedAt)}</div>}
                       <Badge tone={done ? 'positive' : 'negative'}>{done ? t.review.captured2 : t.review.missing2}</Badge>
+                      {quick && photo && !publishedToken && <button type="button" onClick={() => move(photo.id, FREE_SLOT)} style={sx.undo}>作業写真に戻す</button>}
                     </div>
                   );
                 })}
@@ -270,6 +301,7 @@ export function ReviewPanel({
                         ? <img src={url} alt={t.review.damageT} style={{ ...sx.pthumb, cursor: 'zoom-in' }} onClick={() => large && setLightbox(large)} />
                         : <div style={{ ...sx.pthumb, ...sx.pmiss }}>{t.review.image}</div>}
                       <div style={{ marginTop: 6 }}><Badge tone="negative">{t.review.damageT}</Badge></div>
+                      {quick && !publishedToken && <button type="button" onClick={() => move(p.id, FREE_SLOT)} style={sx.undo}>作業写真に戻す</button>}
                     </div>
                   );
                 })}
@@ -280,10 +312,13 @@ export function ReviewPanel({
 
         <Card style={{ alignSelf: 'flex-start' }}>
           <div style={{ fontWeight: 700, color: C.navy, marginBottom: 12 }}>{t.review.summary}</div>
+          {quick ? <div style={sx.bigPct}>{cap + freeCount + damageCount}<span style={{ fontSize: 18 }}>枚</span> <span style={{ fontSize: 13, color: C.text, fontWeight: 700 }}>届いた写真</span></div> : <>
           <div style={sx.bigPct}>{pct}<span style={{ fontSize: 18 }}>%</span> <span style={{ fontSize: 13, color: C.text, fontWeight: 700 }}>{t.review.rate}</span></div>
           <div style={sx.pctTrack}><div style={{ ...sx.pctFill, width: `${pct}%` }} /></div>
           <SumRow label={t.review.captured} value={`${cap}${t.review.unit}`} dot={C.positive} />
           <SumRow label={t.review.missing} value={`${missing}${t.review.unit}`} dot={missing ? C.negative : C.muted} />
+          </>}
+          {quick && <><SumRow label="作業写真" value={`${freeCount}枚`} dot={freeCount ? C.positive : C.muted} /><SumRow label="撮影箇所を決めた写真" value={`${cap}枚`} dot={cap ? C.positive : C.muted} /></>}
           <SumRow label={t.review.damage} value={`${damageCount}${t.review.unit}`} dot={damageCount ? C.negative : C.muted} />
           {flow.stages.some((x) => x.checks.length) && <SumRow label="検品の異常" value={`${ngCount}件`} dot={ngCount ? C.negative : C.muted} />}
           {publishedToken ? (
@@ -303,12 +338,19 @@ export function ReviewPanel({
           {workerLink && !publishedToken && (
             <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
               <div style={{ fontWeight: 700, fontSize: 14 }}>{t.review.workerHead}</div>
-              <ShareLinkBar url={workerLink} title="撮影のお願い" testId="worker-link" />
-              {missing > 0 && <Button variant="ghost" onClick={() => setRemind((v) => !v)} style={{ width: '100%', marginTop: 12 }}>{t.review.reminderHead}</Button>}
+              <Button variant="ghost" onClick={() => { setSend((v) => !v); setRemind(false); }} style={{ width: '100%', marginTop: 10 }}>撮影リンクを送る</Button>
+              {missing > 0 && !quick && <Button variant="ghost" onClick={() => { setRemind((v) => !v); setSend(false); }} style={{ width: '100%', marginTop: 12 }}>{t.review.reminderHead}</Button>}
             </div>
           )}
         </Card>
       </div>
+
+      {send && workerLink && !publishedToken && (
+        <Card style={{ marginTop: 18 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>撮影リンクを送る</div>
+          <RequestChoice quick={{ text: buildQuickRequest({ ...req0, link: quickLink! }), url: quickLink! }} guided={{ text: buildRequest({ ...req0, link: workerLink }), url: workerLink }} subject={`撮影のお願い ${firstContainer?.containerNo ?? ''}`} email={o.assigneeEmail} testId="worker-link" />
+        </Card>
+      )}
 
       {remind && missing > 0 && workerLink && (
         <Card style={{ marginTop: 18 }}>
@@ -387,6 +429,7 @@ function AiReviewCard({ result, t }: { result: AiReview | 'loading' | 'error' | 
 }
 
 const sx = {
+  undo: { display: 'block', marginTop: 5, padding: 0, border: 0, background: 'none', color: C.teal, fontSize: 12, fontFamily: FONT.sans, textDecoration: 'underline', cursor: 'pointer' } as const,
   stageHead: { fontSize: 15, fontWeight: 700, borderBottom: `1px solid ${C.lineStrong}`, paddingBottom: 5, marginBottom: 10 } as const,
   facts: { display: 'flex', flexWrap: 'wrap' as const, gap: '8px 28px', margin: '0 0 20px', padding: '12px 16px', background: C.white, border: `1px solid ${C.line}` } as const,
   factK: { fontSize: 12, color: C.text } as const,

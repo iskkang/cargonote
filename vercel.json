@@ -3,6 +3,7 @@
   "rewrites": [
     { "source": "/v/(.*)", "destination": "/share-report.html" },
     { "source": "/c/(.*)", "destination": "/share-work.html" },
+    { "source": "/p/(.*)", "destination": "/share-work.html" },
     { "source": "/sample", "destination": "/share-sample.html" },
     { "source": "/sample/(.*)", "destination": "/share-sample.html" },
     { "source": "/(.*)", "destination": "/index.html" }

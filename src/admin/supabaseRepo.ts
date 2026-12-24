@@ -6,7 +6,7 @@ import { flowOf, progressOf } from '../domain/flows';
 import { kindOf } from '../domain/workKind';
 import { randomToken } from './token';
 import type { WorkOrderReview } from '../domain/review';
-import { latestPerSlot, DAMAGE_SLOT } from '../domain/review';
+import { latestPerSlot, DAMAGE_SLOT, FREE_SLOT } from '../domain/review';
 import type { ViewerManifest } from '../domain/viewer';
 import { supabase } from '../lib/supabase';
 
@@ -77,7 +77,7 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
         const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => `${p.containerId}:${p.slotKey}`));
         const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT).length;
         const containerNo = conts.length ? conts[0].containerNo + (conts.length > 1 ? ` ほか${conts.length - 1}件` : '') : '—';
-        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, conts, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount };
+        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, conts, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length };
       });
     },
     async createWorkOrder(input: NewWorkOrder) {
@@ -147,6 +147,10 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
         file_hash: p.fileHash, byte_size: p.byteSize, captured_at: p.capturedAt, status: 'uploaded',
       });
     },
+    async setPhotoSlot(photoId, slotKey) {
+      const [row] = await db.update('photos', { col: 'id', val: photoId }, { slot_key: slotKey });
+      if (!row) throw new Error('photo update returned no row');
+    },
     async listPhotos(containerId: string) {
       return (await db.select('photos', { col: 'container_id', val: containerId })).map(rowToPhoto);
     },
@@ -182,6 +186,8 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       }
       await db.insert('publications', { work_order_id: id, viewer_token: viewerToken, photo_manifest: manifest });
       await db.update('work_orders', { col: 'id', val: id }, { status: 'published' });
+      // 発行した時点で撮影用リンクを閉じる。発行を取り消すと、また使えるようになる。
+      for (const l of links.filter((x) => x.kind === 'worker')) await db.update('share_links', { col: 'token', val: String(l.token) }, { revoked: true });
       await audit(id, 'publish');
       return { viewerToken };
     },
@@ -189,6 +195,7 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       const links = await db.select('share_links', { col: 'work_order_id', val: id });
       const viewer = links.find((l) => l.kind === 'viewer');
       if (viewer) await db.update('share_links', { col: 'token', val: String(viewer.token) }, { revoked: true });
+      for (const l of links.filter((x) => x.kind === 'worker')) await db.update('share_links', { col: 'token', val: String(l.token) }, { revoked: false });
       await db.update('work_orders', { col: 'id', val: id }, { status: 'sent' });
       await audit(id, 'revoke');
     },
