@@ -1,4 +1,6 @@
 import type { Container, Customer, Photo, WorkOrder, WorkTypeTemplate } from '../domain/types';
+import { FLOWS, STAGE_SHOTS, progressOf, flowOf, type Checks, type Flow, type Progress } from '../domain/flows';
+import { kindOf, type WorkKind } from '../domain/workKind';
 import { randomToken } from './token';
 import type { WorkOrderReview } from '../domain/review';
 import { latestPerSlot, DAMAGE_SLOT } from '../domain/review';
@@ -8,6 +10,8 @@ export interface NewWorkOrder {
   customerId: string; templateId: string; containerNos: string[];
   workDate: string | null; assigneeName: string; assigneeContact: string; assigneeEmail?: string | null;
   plannedContainerType?: string | null; plannedContainerCount?: number | null;
+  bookingNo?: string | null; vessel?: string | null; cutDate?: string | null;
+  cargoName?: string | null; cargoQty?: number | null; cargoUnit?: string | null;
 }
 export interface NewPhoto {
   containerId: string; slotKey: string; displayPath: string; thumbPath: string;
@@ -18,9 +22,11 @@ export interface NewCustomer {
 }
 export interface WorkOrderEdit {
   assigneeName: string; assigneeContact: string; workDate: string | null;
+  bookingNo?: string | null; vessel?: string | null; cutDate?: string | null;
+  cargoName?: string | null; cargoQty?: number | null; cargoUnit?: string | null;
 }
 export interface WorkOrderSummary {
-  order: WorkOrder; customerName: string; route: string | null;
+  order: WorkOrder; customerName: string; route: string | null; kind: WorkKind; flow: Flow; progress: Progress;
   containerNo: string; requiredCount: number; capturedCount: number; damageCount: number;
 }
 export interface AdminRepo {
@@ -35,6 +41,9 @@ export interface AdminRepo {
   updateWorkOrder(id: string, input: WorkOrderEdit): Promise<WorkOrder>;
   deleteWorkOrder(id: string): Promise<void>;
   getByWorkerToken(token: string): Promise<{ order: WorkOrder; template: WorkTypeTemplate; containers: Container[] } | null>;
+  getWorkerToken(id: string): Promise<string | null>;
+  updateContainer(containerId: string, input: { containerNo: string; sealNo: string | null }): Promise<void>;
+  saveChecks(containerId: string, checks: Checks): Promise<void>;
   insertPhoto(p: NewPhoto): Promise<void>;
   listPhotos(containerId: string): Promise<Photo[]>;
   getWorkOrderReview(id: string): Promise<WorkOrderReview | null>;
@@ -50,7 +59,7 @@ function tpl(id: string, route: string, carrier: string, minCount: number): Work
 
 export function createInMemoryAdminRepo(): AdminRepo {
   const customers: Customer[] = [
-    { id: 'cust-mtl', name: 'MTL ウラジオストク支店', contactName: null, phone: null, email: 'vlad@example.com', contact: 'vlad@example.com', notes: null },
+    { id: 'cust-mtl', name: 'サンプル商事', contactName: null, phone: null, email: 'shipper@example.com', contact: 'shipper@example.com', notes: null },
     { id: 'cust-cn', name: '青島パートナー', contactName: null, phone: null, email: 'qd@example.com', contact: 'qd@example.com', notes: null },
   ];
   let cseq = 0;
@@ -65,6 +74,11 @@ export function createInMemoryAdminRepo(): AdminRepo {
         { key: 'csc', label: 'CSC プレート', instruction: 'CSC の例外を確認', required: true },
       ],
     },
+    ...(['export_air', 'export_fcl', 'export_lcl', 'import_fcl', 'import_lcl', 'storage'] as const).map((k): WorkTypeTemplate => ({
+      ...tpl(`tpl-${k}`, FLOWS[k].label, '', 0), name: FLOWS[k].label, carrier: null,
+      anchorType: k.endsWith('fcl') ? 'container_no' : 'control_no', rules: { flow: k },
+      requiredPhotos: FLOWS[k].stages.flatMap((st) => STAGE_SHOTS[st.key]).map((key) => ({ key, label: key, instruction: '', required: true })),
+    })),
   ];
   const orders: WorkOrder[] = [
     { id: 'wo-1', customerId: 'cust-mtl', templateId: 'tpl-tsr', workDate: '2026-07-01', status: 'submitted', assigneeName: '山田', assigneeContact: '010-1111', assigneeEmail: null, shipperLabel: null, plannedContainerType: null, plannedContainerCount: null },
@@ -104,14 +118,14 @@ export function createInMemoryAdminRepo(): AdminRepo {
       return orders.map((o) => {
         const tpl = templates.find((t) => t.id === o.templateId);
         const reqKeys = new Set(tpl ? tpl.requiredPhotos.filter((s) => s.required).map((s) => s.key) : []);
-        const required = reqKeys.size || (tpl?.minCount ?? 0);
         const cs = containers.filter((c) => c.workOrderId === o.id);
+        const required = (reqKeys.size || (tpl?.minCount ?? 0)) * Math.max(cs.length, 1);
         const cids = new Set(cs.map((c) => c.id));
         const mine = photos.filter((p) => cids.has(p.containerId) && p.status === 'uploaded' && p.slotKey);
-        const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => p.slotKey));
+        const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => `${p.containerId}:${p.slotKey}`));
         const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT).length;
         const containerNo = cs.length ? cs[0].containerNo + (cs.length > 1 ? ` ほか${cs.length - 1}件` : '') : '—';
-        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, containerNo, requiredCount: required, capturedCount: captured.size, damageCount };
+        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, cs, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount };
       });
     },
     async getByWorkerToken(token) {
@@ -127,6 +141,8 @@ export function createInMemoryAdminRepo(): AdminRepo {
         workDate: input.workDate, status: 'sent', assigneeName: input.assigneeName,
         assigneeContact: input.assigneeContact, assigneeEmail: input.assigneeEmail ?? null, shipperLabel: null,
         plannedContainerType: input.plannedContainerType ?? null, plannedContainerCount: input.plannedContainerCount ?? null,
+        bookingNo: input.bookingNo ?? null, vessel: input.vessel ?? null, cutDate: input.cutDate ?? null,
+        cargoName: input.cargoName ?? null, cargoQty: input.cargoQty ?? null, cargoUnit: input.cargoUnit ?? null,
       };
       orders.push(order);
       input.containerNos.forEach((no, i) =>
@@ -141,6 +157,12 @@ export function createInMemoryAdminRepo(): AdminRepo {
       order.assigneeName = input.assigneeName;
       order.assigneeContact = input.assigneeContact;
       order.workDate = input.workDate;
+      if (input.bookingNo !== undefined) order.bookingNo = input.bookingNo;
+      if (input.vessel !== undefined) order.vessel = input.vessel;
+      if (input.cutDate !== undefined) order.cutDate = input.cutDate;
+      if (input.cargoName !== undefined) order.cargoName = input.cargoName;
+      if (input.cargoQty !== undefined) order.cargoQty = input.cargoQty;
+      if (input.cargoUnit !== undefined) order.cargoUnit = input.cargoUnit;
       return order;
     },
     async deleteWorkOrder(id) {
@@ -150,6 +172,18 @@ export function createInMemoryAdminRepo(): AdminRepo {
       for (let i = containers.length - 1; i >= 0; i--) if (containers[i].workOrderId === id) containers.splice(i, 1);
       for (let i = photos.length - 1; i >= 0; i--) if (containerIds.includes(photos[i].containerId)) photos.splice(i, 1);
       for (const [tok, woId] of [...tokens]) if (woId === id) tokens.delete(tok);
+    },
+    async getWorkerToken(id) { return [...tokens].find(([, wo]) => wo === id)?.[0] ?? null; },
+    async updateContainer(containerId, input) {
+      const c = containers.find((x) => x.id === containerId);
+      if (!c) throw new Error('container not found');
+      if (input.containerNo) c.containerNo = input.containerNo;
+      c.sealNo = input.sealNo;
+    },
+    async saveChecks(containerId, checks) {
+      const c = containers.find((x) => x.id === containerId);
+      if (!c) throw new Error('container not found');
+      c.checks = { ...c.checks, ...checks };
     },
     async insertPhoto(p) {
       photos.push({

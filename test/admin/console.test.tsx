@@ -1,23 +1,31 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { AdminConsole } from '../../src/admin/AdminConsole';
 
-test('defaults to the dashboard overview', async () => {
+test('opens on the list of unfinished jobs', async () => {
   render(<AdminConsole />);
-  expect(await screen.findByRole('heading', { name: 'ダッシュボード' })).toBeInTheDocument();
-  expect(screen.getByText(/要確認/)).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: '進行中の作業' })).toBeInTheDocument();
+  expect((await screen.findAllByTestId('wo-row')).length).toBe(2);
 });
 
-test('新規作業 nav shows the create form + link preview', async () => {
+test('作業を登録: the fields follow the chosen flow', async () => {
   render(<AdminConsole />);
-  fireEvent.click(screen.getByRole('button', { name: /^新規作業$/ }));
-  expect(await screen.findByRole('button', { name: /発行/ })).toBeInTheDocument();
-  expect(screen.getByText(/作業者に渡されるリンクのプレビュー/)).toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole('button', { name: '作業を登録' })[0]);
+  expect(await screen.findByLabelText('AWB No.')).toBeInTheDocument();
+  expect(screen.getByLabelText('搬入期限')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /輸出・海上 LCL/ }));
+  expect(screen.getByLabelText('CFS CUT')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '輸入', pressed: false }));
+  expect(screen.getByLabelText('配送予定日')).toBeInTheDocument();
 });
 
-test('作業状況 nav shows the board', async () => {
+test('輸出 and 輸入 list only their own jobs; stock starts empty', async () => {
   render(<AdminConsole />);
-  fireEvent.click(screen.getByRole('button', { name: /作業状況/ }));
-  expect(await screen.findByText(/MTL ウラジオストク支店/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '輸出' }));
+  expect(await screen.findByText('サンプル商事')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '輸入' }));
+  expect(await screen.findByText('作業がありません')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '保管中の貨物' }));
+  expect(await screen.findByText('保管中の貨物はありません')).toBeInTheDocument();
 });
 
 test('取引先 nav switches to the customer manager view', async () => {
@@ -29,5 +37,5 @@ test('取引先 nav switches to the customer manager view', async () => {
 test('レポート nav shows the published-reports list', async () => {
   render(<AdminConsole />);
   fireEvent.click(screen.getByRole('button', { name: /レポート/ }));
-  expect(await screen.findByText(/発行されたレポートがありません/)).toBeInTheDocument(); // seed has none published
+  expect(await screen.findByText(/発行されたレポートがありません/)).toBeInTheDocument();
 });

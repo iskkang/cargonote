@@ -1,20 +1,25 @@
 import { useEffect, useState } from 'react';
-import { slotLabel } from '../domain/slotText';
+import { iso6346Valid } from '../domain/iso6346';
+import { buildRequest } from '../domain/requestText';
+import { FLOWS, FLOW_ORDER, GROUP_LABEL, flowOf, type FlowGroup, type FlowKey } from '../domain/flows';
+import { cargoText } from '../domain/viewer';
+import { kindOf, pendingNos, type WorkKind } from '../domain/workKind';
+import { RequestMessage } from '../ui/RequestMessage';
 import { QRCodeSVG } from 'qrcode.react';
 import type { AdminRepo } from './repo';
 import type { LoadPlan } from './loadPlan';
 import type { Customer, WorkTypeTemplate } from '../domain/types';
-import { Field, Button, Card, Select, inputStyle } from '../ui/kit';
+import { Field, Button, Select, inputStyle } from '../ui/kit';
 import { useToast } from '../ui/overlays';
 import { useT } from './i18n';
 import { C, FONT } from '../ui/tokens';
 import { ShareLinkBar } from '../ui/ShareLinkBar';
 import type { WorkOrderPreviewData } from './WorkOrderPreview';
 
-export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewChange, onDone, plan, onClearPlan }: {
+export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewChange, onDone, plan, onClearPlan, defaultFlow }: {
   repo: AdminRepo; onCreated?: () => void; onManageCustomers?: () => void;
   onPreviewChange?: (p: WorkOrderPreviewData) => void; onDone?: () => void;
-  plan?: LoadPlan | null; onClearPlan?: () => void;
+  defaultFlow?: FlowKey; plan?: LoadPlan | null; onClearPlan?: () => void;
 }) {
   const t = useT();
   const toast = useToast();
@@ -27,13 +32,34 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
   const [assigneeName, setAssigneeName] = useState('');
   const [assigneeContact, setAssigneeContact] = useState('');
   const [assigneeEmail, setAssigneeEmail] = useState('');
-  const [created, setCreated] = useState<{ containerNo: string; customer: string; route: string | null; requiredCount: number; link: string } | null>(null);
+  const [created, setCreated] = useState<{ containerNo: string; customer: string; route: string | null; requiredCount: number; link: string; request: string; email: string } | null>(null);
+  const [cargoName, setCargoName] = useState('');
+  const [cargoQty, setCargoQty] = useState('');
+  const [cargoUnit, setCargoUnit] = useState('');
+  const [bookingNo, setBookingNo] = useState('');
+  const [vessel, setVessel] = useState('');
+  const [cutDate, setCutDate] = useState('');
+  const [undecided, setUndecided] = useState(false);
+  const [count, setCount] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     repo.listCustomers().then((c) => { setCustomers(c); setCustomerId(c[0]?.id ?? ''); prefill(c[0]); setReady(true); });
-    repo.listTemplates().then((tp) => { setTemplates(tp); setTemplateId(tp[0]?.id ?? ''); });
+    repo.listTemplates().then((tp) => { setTemplates(tp); setTemplateId(firstOf(tp, defaultFlow)); });
   }, [repo]);
+
+  const sorted = [...templates].sort((a, b) => FLOW_ORDER.indexOf(flowOf(a).key) - FLOW_ORDER.indexOf(flowOf(b).key));
+  const current = templates.find((x) => x.id === templateId);
+  const flow = current ? flowOf(current) : null;
+  const kind: WorkKind = kindOf(current);
+  // バンニングのみの場合は、一般輸出向けがあればそれを初期値にする。
+  function firstOf(list: WorkTypeTemplate[], key?: FlowKey, group?: FlowGroup) {
+    const byFlow = [...list].sort((a, b) => FLOW_ORDER.indexOf(flowOf(a).key) - FLOW_ORDER.indexOf(flowOf(b).key));
+    const mine = byFlow.filter((x) => (key ? flowOf(x).key === key : group ? flowOf(x).group === group : true));
+    return (mine.find((x) => key === 'vanning' && x.route === '輸出') ?? mine[0] ?? byFlow[0])?.id ?? '';
+  }
 
   // Selecting a customer pulls its registered contact into the assignee fields.
   function prefill(c?: Customer) {
@@ -58,32 +84,46 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
     onPreviewChange({
       customerName: customers.find((c) => c.id === customerId)?.name ?? '',
       route: tpl?.route ?? null, carrier: tpl?.carrier ?? null,
-      containerNos: containerNo.split(',').map((s) => s.trim()).filter(Boolean),
-      requiredCount: required,
+      containerNos: numbers(),
+      requiredCount: required, slotKeys: tpl?.requiredPhotos.filter((s) => s.required).map((s) => s.key) ?? [],
+      bookingNo, vessel, cutDate, flow: tpl ? flowOf(tpl) : null, cargo: cargoText(cargo) ?? '',
     });
-  }, [onPreviewChange, customers, templates, customerId, templateId, containerNo]);
+  }, [onPreviewChange, customers, templates, customerId, templateId, containerNo, undecided, count, bookingNo, vessel, cutDate, cargoName, cargoQty, cargoUnit]);
 
-  const containerNos = containerNo.split(',').map((s) => s.trim()).filter(Boolean);
-  const canSubmit = customers.length > 0 && containerNos.length > 0;
+  const cargo = { cargoName: cargoName.trim() || null, cargoQty: /^\d+$/.test(cargoQty) ? Number(cargoQty) : null, cargoUnit: cargoUnit.trim() || null };
+  function numbers(): string[] {
+    if (kind === 'container' && undecided) return pendingNos(count);
+    return containerNo.split(/[,、\n]/).map((s) => s.trim()).filter(Boolean).map((s) => (kind === 'container' && /^[a-z]{4}[\s-]?\d{6}[\s-]?\d$/i.test(s) ? s.replace(/[\s-]/g, '').toUpperCase() : s));
+  }
+  const containerNos = numbers();
+  const badDigits = kind === 'container' ? containerNos.filter((n) => /^[A-Z]{4}\d{7}$/.test(n) && !iso6346Valid(n)) : [];
+  const canSubmit = customers.length > 0 && containerNos.length > 0 && !!templateId && !busy;
   const selectedTpl = templates.find((tp) => tp.id === templateId);
   const requiredSlots = selectedTpl ? selectedTpl.requiredPhotos.filter((s) => s.required) : [];
 
-  function reset() { setCreated(null); setContainerNo(''); prefill(customers.find((x) => x.id === customerId)); setWorkDate(''); }
+  function reset() { setCreated(null); setContainerNo(''); prefill(customers.find((x) => x.id === customerId)); setWorkDate(''); setBookingNo(''); setVessel(''); setCutDate(''); setUndecided(false); setCount(1); setCargoName(''); setCargoQty(''); setCargoUnit(''); }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
-    const { workerToken } = await repo.createWorkOrder({
+    setBusy(true); setError(null);
+    const ship = { bookingNo: bookingNo.trim() || null, vessel: flow?.carrier ? vessel.trim() || null : null, cutDate: cutDate || null };
+    let workerToken: string;
+    try { ({ workerToken } = await repo.createWorkOrder({
+      ...(ship.bookingNo || ship.vessel || ship.cutDate ? ship : {}), ...(cargo.cargoName || cargo.cargoQty != null ? cargo : {}),
       customerId, templateId, containerNos, workDate: workDate || null, assigneeName, assigneeContact, assigneeEmail: assigneeEmail || null,
       plannedContainerType: plan?.containerLabel ?? null, plannedContainerCount: plan?.containerCount ?? null,
-    });
+    })); } catch { setError(t.create.failed); return; } finally { setBusy(false); }
+    const link = `${location.origin}/c/${workerToken}`;
+    const customer = customers.find((c) => c.id === customerId)?.name ?? '';
     const tpl = templates.find((tp) => tp.id === templateId);
     setCreated({
       containerNo: containerNos[0] + (containerNos.length > 1 ? ` ほか${containerNos.length - 1}件` : ''),
-      customer: customers.find((c) => c.id === customerId)?.name ?? '',
+      customer,
       route: tpl?.route ?? null,
       requiredCount: tpl ? (tpl.requiredPhotos.filter((s) => s.required).length || tpl.minCount) : 0,
-      link: `${location.origin}/c/${workerToken}`,
+      link, email: assigneeEmail,
+      request: buildRequest({ company: customer, person: assigneeName || null, kind, flow: flowOf(current), cargo: cargoText(cargo), nos: containerNos, requiredCount: requiredSlots.length || (tpl?.minCount ?? 0), ...ship, warning: tpl?.warningText ?? null, link }),
     });
     onCreated?.();
     toast(t.create.issued, 'positive');
@@ -91,36 +131,36 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
 
   if (created) {
     return (
-      <Card style={{ maxWidth: 560, border: `1px solid ${C.teal}` }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-          <span style={crd.check}>✓</span>
-          <strong style={{ color: C.navy, fontSize: 16 }}>{t.create.successTitle}</strong>
-        </div>
-        <div style={{ fontSize: 13, color: C.text, marginBottom: 16 }}>{t.create.successSub}</div>
+      <div>
+        <strong style={{ fontSize: 17 }}>{t.create.successTitle}</strong>
+        <div style={{ fontSize: 14, color: C.text, margin: '4px 0 18px' }}>{created.customer} / {created.containerNo}。{t.create.successSub}</div>
+        <div style={crd.miniLabel}>{t.create.requestHead}</div>
+        <RequestMessage text={created.request} subject={`${t.create.requestSubject}${created.containerNo}`} email={created.email} />
         <div style={crd.split}>
-          <div style={crd.qrBox}>
-            <QRCodeSVG value={created.link} size={148} bgColor="#ffffff" fgColor={C.navy} />
-            <div style={{ fontSize: 12, color: C.text, marginTop: 8 }}>{t.create.scan}</div>
-          </div>
           <div style={{ flex: 1, minWidth: 220 }}>
-            <div style={crd.plate}>
-              <div style={crd.plateLabel}>{t.create.containerNo}</div>
-              <div style={crd.plateNo}>{created.containerNo}</div>
-            </div>
-            <div style={{ fontSize: 12, color: C.text, marginBottom: 4 }}>{t.create.sendWorker}</div>
-            <ShareLinkBar url={created.link} title="バンニング検品 撮影リンク" testId="worker-link" />
+            <div style={crd.miniLabel}>{t.create.sendWorker}</div>
+            <ShareLinkBar url={created.link} title="撮影のお願い" testId="worker-link" />
+          </div>
+          <div style={crd.qrBox}>
+            <QRCodeSVG value={created.link} size={112} bgColor="#ffffff" fgColor={C.navy} />
+            <div style={{ fontSize: 12, color: C.text, marginTop: 6 }}>{t.create.scan}</div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 18, justifyContent: 'flex-end' }}>
           <Button variant="ghost" onClick={reset}>{t.create.oneMore}</Button>
           {onDone && <Button onClick={onDone}>{t.create.toBoard}</Button>}
         </div>
-      </Card>
+      </div>
     );
   }
 
   return (
-    <form onSubmit={submit} style={{ maxWidth: 480 }}>
+    <form onSubmit={submit} style={{ maxWidth: 560 }}>
+      <div role="group" aria-label="作業の種類" style={crd.kinds}>
+        {(['export', 'import', 'storage'] as const).filter((g) => templates.some((x) => flowOf(x).group === g)).map((k) => (
+          <button key={k} type="button" aria-pressed={flow?.group === k} onClick={() => setTemplateId(firstOf(templates, undefined, k))} style={{ ...crd.kind, ...(flow?.group === k ? crd.kindOn : {}) }}>{GROUP_LABEL[k]}</button>
+        ))}
+      </div>
       {plan && (
         <div style={crd.plan}>
           <div style={crd.planTop}>
@@ -132,7 +172,7 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
         </div>
       )}
       {ready && customers.length === 0 ? (
-        <div style={{ marginBottom: 12, padding: '12px 14px', background: C.surfaceAlt, borderRadius: 8 }}>
+        <div style={{ marginBottom: 12, padding: '12px 14px', background: C.surfaceAlt, borderRadius: 4 }}>
           <div style={{ fontSize: 13, color: C.text, marginBottom: 8 }}>{t.create.noCustomer}</div>
           {onManageCustomers && <Button variant="ghost" onClick={onManageCustomers}>{t.create.manageCustomers}</Button>}
         </div>
@@ -143,53 +183,81 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
         </Field>
       )}
 
-      <Field label={t.create.type}>
-        <div style={crd.chips}>
-          {templates.map((tp) => (
-            <button key={tp.id} type="button" onClick={() => setTemplateId(tp.id)}
-              style={{ ...crd.chip, ...(tp.id === templateId ? crd.chipActive : {}) }}>{tp.name}</button>
+      {flow && (
+        <div role="group" aria-label={t.create.type} style={{ marginBottom: 16 }}>
+          <div style={crd.miniLabel}>{t.create.type}</div>
+          {FLOW_ORDER.filter((k) => FLOWS[k].group === flow.group && sorted.some((x) => flowOf(x).key === k)).map((k) => (
+            <button key={k} type="button" aria-pressed={flow.key === k} onClick={() => setTemplateId(firstOf(templates, k))} style={{ ...crd.flow, ...(flow.key === k ? crd.flowOn : {}) }}>
+              <b>{FLOWS[k].label}</b><span style={{ fontSize: 13, color: C.text }}>{FLOWS[k].stages.map((x) => x.label).join(' → ')}</span>
+            </button>
           ))}
+          {flow.key === 'vanning' && (
+            <div style={{ marginTop: 10 }}><div style={crd.miniLabel}>{t.create.template}</div><div style={crd.chips}>
+              {sorted.filter((x) => flowOf(x).key === 'vanning').map((tp) => (
+                <button key={tp.id} type="button" aria-pressed={tp.id === templateId} onClick={() => setTemplateId(tp.id)} style={{ ...crd.chip, ...(tp.id === templateId ? crd.chipActive : {}) }}>{tp.name}</button>
+              ))}
+            </div></div>
+          )}
         </div>
-      </Field>
+      )}
 
-      <Field label={t.create.container}><input style={inputStyle} value={containerNo} onChange={(e) => setContainerNo(e.target.value)} placeholder={t.create.containerPh} /></Field>
+      {flow && (
+        <div style={crd.two}>
+          <Field label={flow.reference}><input style={inputStyle} value={bookingNo} onChange={(e) => setBookingNo(e.target.value)} /></Field>
+          <Field label={flow.deadline}><input type="date" style={inputStyle} value={cutDate} onChange={(e) => setCutDate(e.target.value)} /></Field>
+          {flow.carrier && <Field label={flow.carrier}><input style={inputStyle} value={vessel} onChange={(e) => setVessel(e.target.value)} /></Field>}
+          <Field label={t.create.cargoName}><input style={inputStyle} value={cargoName} onChange={(e) => setCargoName(e.target.value)} /></Field>
+          <Field label={t.create.cargoQty}><input inputMode="numeric" style={inputStyle} value={cargoQty} onChange={(e) => setCargoQty(e.target.value.replace(/[^\d]/g, '').slice(0, 7))} /></Field>
+          <Field label={t.create.cargoUnit}><input style={inputStyle} value={cargoUnit} placeholder={t.create.cargoUnitPh} onChange={(e) => setCargoUnit(e.target.value)} /></Field>
+        </div>
+      )}
+      {!(kind === 'container' && undecided) && (
+        <Field label={kind === 'container' ? t.create.container : t.create.control}><input style={inputStyle} value={containerNo} onChange={(e) => setContainerNo(e.target.value)} placeholder={kind === 'container' ? t.create.containerPh : t.create.controlPh} /></Field>
+      )}
+      {badDigits.map((n) => <div key={n} role="alert" style={{ fontSize: 13, color: C.negative, margin: '-6px 0 12px' }}>{t.create.badDigit(n)}</div>)}
+      {kind === 'container' && !plan && (
+        <div style={{ margin: '-4px 0 16px', fontSize: 14 }}>
+          <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}><input type="checkbox" checked={undecided} onChange={(e) => setUndecided(e.target.checked)} />{t.create.undecided}</label>
+          {undecided && (
+            <div style={{ marginTop: 10 }}>
+              <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>{t.create.count}<input type="number" min={1} max={30} value={count} onChange={(e) => setCount(Math.min(30, Math.max(1, Number(e.target.value) || 1)))} style={{ ...inputStyle, width: 80 }} /></label>
+              <div style={{ fontSize: 13, color: C.text, marginTop: 6 }}>{t.create.undecidedHint}</div>
+            </div>
+          )}
+        </div>
+      )}
       {ready && customers.length > 0 && containerNos.length === 0 && (
-        <div style={{ fontSize: 12, color: C.text, marginTop: -6, marginBottom: 12 }}>{t.create.containerHint}</div>
+        <div style={{ fontSize: 13, color: C.text, marginTop: -6, marginBottom: 12 }}>{t.create.containerHint}</div>
       )}
 
-      {requiredSlots.length > 0 && (
-        <div style={{ marginBottom: 14 }}>
-          <div style={crd.miniLabel}>{t.create.needPhotos} · {requiredSlots.length}{t.create.unit}</div>
-          <div style={crd.chips}>
-            {requiredSlots.map((s) => <span key={s.key} style={crd.photoChip}>{slotLabel(s.key, s.label)}</span>)}
-          </div>
-        </div>
-      )}
-
+      <div style={crd.two}>
       <Field label={t.create.workDate}><input type="date" style={inputStyle} value={workDate} onChange={(e) => setWorkDate(e.target.value)} /></Field>
       <Field label={t.create.assigneeName}><input style={inputStyle} value={assigneeName} onChange={(e) => setAssigneeName(e.target.value)} /></Field>
       <Field label={t.create.assigneeContact}><input style={inputStyle} value={assigneeContact} onChange={(e) => setAssigneeContact(e.target.value)} /></Field>
       <Field label={t.create.assigneeEmail}><input type="email" style={inputStyle} value={assigneeEmail} onChange={(e) => setAssigneeEmail(e.target.value)} /></Field>
+      </div>
+      {error && <div role="alert" style={{ color: C.negative, fontSize: 14, marginBottom: 10 }}>{error}</div>}
       <Button type="submit" disabled={ready && !canSubmit}>{t.create.submit}</Button>
     </form>
   );
 }
 
 const crd = {
-  check: { width: 24, height: 24, borderRadius: 999, background: C.tealTint, color: C.teal, fontWeight: 800, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center' } as const,
-  split: { display: 'flex', gap: 20, flexWrap: 'wrap' as const, alignItems: 'flex-start' } as const,
-  qrBox: { background: C.white, border: `1px solid ${C.line}`, borderRadius: 12, padding: 16, textAlign: 'center' as const, fontFamily: FONT.sans } as const,
-  plate: { background: C.navy, borderLeft: `4px solid ${C.teal}`, borderRadius: 10, padding: '10px 14px', marginBottom: 12 } as const,
-  plateLabel: { fontFamily: FONT.sans, fontSize: 10, letterSpacing: '.12em', color: C.onDarkDim, marginBottom: 3 } as const,
-  plateNo: { fontFamily: FONT.sans, fontWeight: 800, fontSize: 20, letterSpacing: '.04em', color: C.onDark } as const,
-  chips: { display: 'flex', flexWrap: 'wrap' as const, gap: 8 } as const,
-  chip: { fontFamily: FONT.sans, fontSize: 13, fontWeight: 600, padding: '8px 14px', borderRadius: 999, border: `1px solid ${C.line}`, background: C.white, color: C.text, cursor: 'pointer' } as const,
-  chipActive: { background: C.navy, color: C.white, border: `1px solid ${C.navy}` } as const,
-  plan: { background: C.tealTint, border: `1px solid ${C.teal}`, borderRadius: 10, padding: '10px 12px', marginBottom: 14 } as const,
+  kinds: { display: 'flex', borderBottom: `2px solid ${C.navy}`, marginBottom: 18 } as const,
+  kind: { fontFamily: FONT.sans, fontSize: 14, fontWeight: 700, padding: '9px 18px', marginRight: 6, border: `1px solid ${C.line}`, borderBottom: 0, borderRadius: '4px 4px 0 0', background: C.surfaceAlt, color: C.text, cursor: 'pointer' } as const,
+  kindOn: { background: C.navy, color: C.white } as const,
+  two: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0 16px' } as const,
+  split: { display: 'flex', gap: 20, flexWrap: 'wrap' as const, alignItems: 'flex-start', marginTop: 20, paddingTop: 18, borderTop: `1px solid ${C.line}` } as const,
+  qrBox: { textAlign: 'center' as const, fontFamily: FONT.sans } as const,
+  flow: { display: 'flex', flexDirection: 'column' as const, gap: 3, width: '100%', textAlign: 'left' as const, padding: '10px 12px', marginBottom: 6, border: `1px solid ${C.lineStrong}`, borderRadius: 4, background: C.white, color: C.textStrong, fontFamily: FONT.sans, fontSize: 14, cursor: 'pointer' } as const,
+  flowOn: { background: C.tealTint, border: `1px solid ${C.teal}` } as const,
+  chips: { display: 'flex', flexWrap: 'wrap' as const, gap: 6 } as const,
+  chip: { fontFamily: FONT.sans, fontSize: 13, padding: '8px 12px', borderRadius: 4, border: `1px solid ${C.lineStrong}`, background: C.white, color: C.textStrong, cursor: 'pointer', textAlign: 'left' as const } as const,
+  chipActive: { background: C.tealTint, border: `1px solid ${C.teal}`, fontWeight: 700 } as const,
+  plan: { background: C.tealTint, border: `1px solid ${C.teal}`, borderRadius: 4, padding: '10px 12px', marginBottom: 14 } as const,
   planTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 } as const,
   planClear: { border: 0, background: 'transparent', color: C.muted, cursor: 'pointer', fontSize: 12, fontFamily: FONT.sans } as const,
   planBody: { fontFamily: FONT.sans, fontSize: 13, color: C.navy } as const,
-  planHint: { fontFamily: FONT.sans, fontSize: 11.5, color: C.text, marginTop: 4 } as const,
-  miniLabel: { fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 8 } as const,
-  photoChip: { fontFamily: FONT.sans, fontSize: 12, fontWeight: 600, padding: '6px 12px', borderRadius: 999, border: `1px solid ${C.teal}`, color: C.teal, background: C.tealTint } as const,
+  planHint: { fontFamily: FONT.sans, fontSize: 12, color: C.text, marginTop: 4 } as const,
+  miniLabel: { fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 8 } as const,
 };

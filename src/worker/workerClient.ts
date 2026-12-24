@@ -2,6 +2,7 @@ import type { Container, Photo, WorkOrder, WorkTypeTemplate } from '../domain/ty
 import type { AdminRepo, NewPhoto } from '../admin/repo';
 import { parseTemplate, type RawTemplateRow } from '../domain/template';
 import { rowToContainer, rowToPhoto, rowToWorkOrder } from '../admin/supabaseMappers';
+import type { Checks } from '../domain/flows';
 import { supabase } from '../lib/supabase';
 
 export interface WorkerBundle { order: WorkOrder; template: WorkTypeTemplate; containers: Container[] }
@@ -10,6 +11,8 @@ export interface WorkerClient {
   bootstrap(token: string): Promise<WorkerBundle | null>;
   insertPhoto(token: string, p: NewPhoto): Promise<void>;
   listPhotos(token: string, containerId: string): Promise<Photo[]>;
+  updateContainer(token: string, containerId: string, input: { containerNo: string; sealNo: string | null }): Promise<void>;
+  saveChecks(token: string, containerId: string, checks: Checks): Promise<void>;
 }
 
 type RpcFn = (name: string, params: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
@@ -35,6 +38,16 @@ export function createSupabaseWorkerClient(rpc: RpcFn = (n, p) => supabase.rpc(n
       });
       if (error) throw new Error(error.message);
     },
+    async updateContainer(token, containerId, input) {
+      const { error } = await rpc('worker_update_container', {
+        p_token: token, p_container_id: containerId, p_container_no: input.containerNo, p_seal_no: input.sealNo,
+      });
+      if (error) throw new Error(error.message);
+    },
+    async saveChecks(token, containerId, checks) {
+      const { error } = await rpc('worker_save_checks', { p_token: token, p_container_id: containerId, p_checks: checks });
+      if (error) throw new Error(error.message);
+    },
     async listPhotos(token, containerId) {
       const { data, error } = await rpc('worker_list_photos', { p_token: token, p_container_id: containerId });
       if (error) throw new Error(error.message);
@@ -50,6 +63,8 @@ export function createInMemoryWorkerClient(repo: AdminRepo): WorkerClient {
       return r ? { order: r.order, template: r.template, containers: r.containers } : null;
     },
     async insertPhoto(_token, p) { await repo.insertPhoto(p); },
+    async updateContainer(_token, containerId, input) { await repo.updateContainer(containerId, input); },
+    async saveChecks(_token, containerId, checks) { await repo.saveChecks(containerId, checks); },
     async listPhotos(_token, containerId) { return repo.listPhotos(containerId); },
   };
 }

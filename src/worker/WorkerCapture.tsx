@@ -4,7 +4,13 @@ import { useParams } from 'react-router-dom';
 import type { WorkerClient } from './workerClient';
 import { getWorkerClient } from '../admin/repoFactory';
 import type { Container, WorkOrder, WorkTypeTemplate, RequiredPhotoSlot } from '../domain/types';
-import { checklistStatus } from '../domain/checklist';
+import { shortDate } from '../domain/cut';
+import { iso6346Valid } from '../domain/iso6346';
+import { isPendingNo, kindOf, type WorkKind } from '../domain/workKind';
+import { flowOf, requiredChecks, slotsOf, type Checks, type Stage, type StageKey } from '../domain/flows';
+import { cargoText } from '../domain/viewer';
+import { ChecksForm } from './ChecksForm';
+import { SlotDiagram } from '../ui/SlotDiagram';
 import { groupByPhase } from '../domain/photoPhase';
 import { DAMAGE_SLOT } from '../domain/review';
 import { makeVariants } from '../lib/image';
@@ -36,6 +42,8 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
   const [error, setError] = useState<string | null>(null);
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
   const [pending, setPending] = useState(0);
+  const [stageKey, setStageKey] = useState<StageKey | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, Checks>>({});
 
   useEffect(() => {
     client.bootstrap(token ?? '').then((r) => {
@@ -63,26 +71,37 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
   useEffect(() => { if (state) drainRef.current(); }, [state]);
 
   if (notFound) return (
-    <PageShell tone="dark" style={sx.page}>
+    <PageShell  style={sx.page}>
       <p style={{ color: C.caution, fontFamily: FONT.sans }}>リンクが正しくありません。</p>
     </PageShell>
   );
-  if (!state) return <PageShell tone="dark" style={sx.page}>{null}</PageShell>;
+  if (!state) return <PageShell  style={sx.page}>{null}</PageShell>;
 
   const containers = state.containers;
   const container = containers.find((c) => c.id === activeId) ?? containers[0];
   const captured = capturedBy[container.id] ?? [];
-  const slots = state.template.requiredPhotos.filter((s) => s.required);
+  const flow = flowOf(state.template);
+  const stage = flow.stages.find((x) => x.key === stageKey) ?? flow.stages[0];
+  const allSlots = state.template.requiredPhotos.filter((s) => s.required);
+  // 撮影と提出は、選んだ工程だけを対象にする。
+  const slots = slotsOf(stage, allSlots);
   const groups = groupByPhase(slots);
-  const status = checklistStatus(captured, state.template);
   const total = slots.length;
-  const done = status.satisfied.length;
+  const done = slots.filter((x) => captured.includes(x.key)).length;
   const missingSlots = slots.filter((s) => !captured.includes(s.key));
   const damageShots = captured.filter((k) => k === DAMAGE_SLOT).length;
   const plate = splitPlate(container.containerNo);
   const containerMissing = (c: Container) => slots.filter((s) => !(capturedBy[c.id] ?? []).includes(s.key));
-  const incomplete = containers.filter((c) => containerMissing(c).length > 0);
   const multi = containers.length > 1;
+  const kind = kindOf(state.template);
+  const staged = flow.stages.length > 1;
+  const needsNo = kind === 'container' && (stage.key === 'van' || stage.key === 'devan');
+  const checksLeft = (c: Container) => requiredChecks(stage).filter((k) => !c.checks?.[k.key]?.v);
+  const incomplete = containers.filter((c) => containerMissing(c).length > 0 || checksLeft(c).length > 0);
+  const stageDone = (st: Stage, c: Container) => slotsOf(st, allSlots).every((x) => (capturedBy[c.id] ?? []).includes(x.key)) && requiredChecks(st).every((k) => c.checks?.[k.key]?.v);
+  const draftKey = `${container.id}:${stage.key}`;
+  const expectedQty = multi ? null : state.order.cargoQty ?? null;
+  const o = state.order;
 
   async function updatePending() { try { setPending((await pendingShots()).length); } catch { setPending(0); } }
 
@@ -146,68 +165,108 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
   );
 
   return (
-    <PageShell tone="dark" style={sx.page}>
+    <PageShell  style={sx.page}>
       {step === 'intro' && (
         <>
-          <div style={sx.header}><Brand dark /></div>
-          <div style={sx.breadcrumb}>作業指示書 · {state.template.route} バンニング検品{multi ? ` · コンテナ ${containers.length}本` : ''}</div>
+          <div style={sx.header}><Brand /></div>
+          <div style={sx.breadcrumb}>{staged ? flow.label : 'バンニング写真の撮影'}{multi ? `(${containers.length}件)` : ''}</div>
 
           {tabs}
 
           <div style={sx.plate}>
-            <div style={sx.plateLabel}>ISO 6346 · CONTAINER No.</div>
+            <div style={sx.plateLabel}>{kind === 'container' ? 'コンテナ番号' : '管理番号'}</div>
             <div style={sx.plateNo}>{plate.body}{plate.check && <span style={sx.check}>{plate.check}</span>}</div>
           </div>
 
-          <Card dark style={sx.infoCard}>
-            <InfoRow label="担当作業者" value={state.order.assigneeName || '—'} />
-            <InfoRow label="作業日" value={state.order.workDate || '—'} />
+          <Card style={sx.infoCard}>
+            {o.bookingNo && <InfoRow label={flow.reference} value={o.bookingNo} />}
+            {o.vessel && flow.carrier && <InfoRow label={flow.carrier} value={o.vessel} />}
+            {cargoText(o) && <InfoRow label="貨物" value={cargoText(o)!} />}
+            {o.cutDate && <InfoRow label={flow.deadline} value={shortDate(o.cutDate)} />}
+            {o.workDate && <InfoRow label="作業日" value={shortDate(o.workDate)} />}
+            <InfoRow label="担当者" value={o.assigneeName || '—'} />
             {state.order.assigneeContact && <InfoRow label="連絡先" value={state.order.assigneeContact} />}
           </Card>
 
           {state.template.warningText && (
-            <Card dark style={sx.warnCard}>
-              <span style={{ color: C.caution, fontWeight: 600, fontSize: 13, fontFamily: FONT.sans }}>{state.template.warningText}</span>
+            <Card style={sx.warnCard}>
+              <span style={{ color: C.caution, fontWeight: 700, fontSize: 13, fontFamily: FONT.sans }}>{state.template.warningText}</span>
             </Card>
           )}
 
+          {staged ? (
+            <>
+              <div style={sx.sectionHead}><span style={sx.sectionTitle}>作業する工程を選んでください</span></div>
+              {flow.stages.map((st) => {
+                const ss = slotsOf(st, allSlots);
+                const doneAll = stageDone(st, container);
+                return (
+                  <button key={st.key} type="button" onClick={() => { setStageKey(st.key); setSubmitted(false); setStep('capture'); }} style={sx.stageBtn}>
+                    <span style={{ minWidth: 0 }}><b style={{ fontSize: 16 }}>{st.label}</b><span style={sx.stageSub}>写真 {ss.filter((x) => captured.includes(x.key)).length}/{ss.length}{st.checks.length ? `、検品項目 ${requiredChecks(st).filter((k) => container.checks?.[k.key]?.v).length}/${requiredChecks(st).length}` : ''}</span></span>
+                    <Badge tone={doneAll ? 'positive' : 'neutral'} style={{ flexShrink: 0 }}>{doneAll ? '済み' : 'ひらく'}</Badge>
+                  </button>
+                );
+              })}
+            </>
+          ) : (
+            <>
           <div style={sx.sectionHead}><span style={sx.sectionTitle}>必要な写真</span><span style={sx.countDim}>{total}枚</span></div>
           {groups.map((g) => (
             <div key={g.phase} style={{ marginBottom: 10 }}>
               <div style={sx.groupLabel}>{g.phase}</div>
-              {g.slots.map((s) => <div key={s.key} style={sx.previewRow}>· {slotLabel(s.key, s.label)}</div>)}
+              {g.slots.map((s) => <div key={s.key} style={sx.previewRow}>{slotLabel(s.key, s.label)}</div>)}
             </div>
           ))}
 
           <Button onClick={() => setStep('capture')} style={sx.cta}>撮影を開始</Button>
-          <div style={sx.footNote}>必要なときに1枚ずつ · 順番は自由です</div>
+            </>
+          )}
+          <div style={sx.footNote}>途中で閉じても、同じリンクから続けられます。</div>
         </>
       )}
 
       {step === 'capture' && (
         <>
           <div style={sx.captureHead}>
-            <span style={sx.captureTitle}>撮影チェックリスト</span>
-            <span style={{ fontSize: 13, fontFamily: FONT.sans, color: status.complete ? C.positive : C.tealBright }}>{done}/{total}</span>
+            <span style={sx.captureTitle}>{staged ? stage.label : '撮影チェックリスト'}</span>
+            <span style={{ fontSize: 13, fontFamily: FONT.sans, color: incomplete.length === 0 ? C.positive : C.tealStrong }}>{done}/{total}</span>
           </div>
           <div style={sx.progressTrack}><div style={{ ...sx.progressFill, width: total ? `${(done / total) * 100}%` : '0%' }} /></div>
 
           {multi && <div style={sx.tabsWrap}>{tabs}<div style={sx.activePlate}>{plate.body}{plate.check ? plate.check : ''}</div></div>}
 
-          {error && <Card dark style={sx.errorCard}><span style={{ color: C.negative, fontWeight: 600, fontSize: 13, fontFamily: FONT.sans }}>{error}</span></Card>}
+          {error && <Card style={sx.errorCard}><span style={{ color: C.negative, fontWeight: 700, fontSize: 13, fontFamily: FONT.sans }}>{error}</span></Card>}
 
           {(pending > 0 || !online) && (
             <div style={sx.syncRow}>
               <span style={{ ...sx.syncDot, background: online ? C.caution : C.negative }} />
-              {online ? `送信待ち ${pending}枚 · 自動送信中…` : `オフライン · 送信待ち ${pending}枚(オンライン復帰後に自動送信)`}
+              {online ? `送信待ち ${pending}枚。自動で送信しています` : `電波がありません。送信待ち ${pending}枚は、つながると自動で送信します`}
             </div>
           )}
 
+          {staged && <button type="button" onClick={() => setStep('intro')} style={sx.back}>工程の一覧へ戻る</button>}
+
+          {needsNo && <NumberForm key={container.id} container={container} kind={kind} onSave={async (v) => {
+            await client.updateContainer(token ?? '', container.id, v);
+            setState((p) => p && { ...p, containers: p.containers.map((c) => (c.id === container.id ? { ...c, containerNo: v.containerNo || c.containerNo, sealNo: v.sealNo } : c)) });
+          }} />}
+
+          {stage.checks.length > 0 && (
+            <ChecksForm key={draftKey} stage={stage} saved={container.checks ?? {}} draft={drafts[draftKey] ?? {}} expected={expectedQty} unit={o.cargoUnit ?? null}
+              onDraft={(d) => setDrafts((p) => ({ ...p, [draftKey]: d }))}
+              onSave={async (v) => {
+                await client.saveChecks(token ?? '', container.id, v);
+                setState((p) => p && { ...p, containers: p.containers.map((c) => (c.id === container.id ? { ...c, checks: { ...c.checks, ...v } } : c)) });
+                setDrafts((p) => ({ ...p, [draftKey]: {} }));
+              }} />
+          )}
+
           {groups.map((g) => {
+            const phase = stage.key === 'van' ? g.phase : '写真';
             const gDone = g.slots.filter((s) => captured.includes(s.key)).length;
             return (
               <div key={g.phase} style={{ marginTop: 14 }}>
-                <div style={sx.groupHead}><span style={sx.groupLabel}>{g.phase}</span><span style={sx.countDim}>{gDone}/{g.slots.length}</span></div>
+                <div style={sx.groupHead}><span style={sx.groupLabel}>{phase}</span><span style={sx.countDim}>{gDone}/{g.slots.length}</span></div>
                 {g.slots.map((s) => <SlotRow key={s.key} slot={s} done={captured.includes(s.key)} onShoot={(f) => shoot(s.key, f)} />)}
               </div>
             );
@@ -215,8 +274,8 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
 
           <div style={sx.damageBox}>
             <div style={sx.damageHead}>
-              <span style={{ fontWeight: 700, color: C.onDark }}>損傷・追加の写真</span>
-              <span style={{ fontSize: 13, color: damageShots ? C.negative : C.onDarkDim }}>{damageShots}枚</span>
+              <span style={{ fontWeight: 700, color: C.textStrong }}>損傷・追加の写真</span>
+              <span style={{ fontSize: 13, color: damageShots ? C.negative : C.text }}>{damageShots}枚</span>
             </div>
             <div style={sx.damageHint}>貨物に損傷があれば、写真を追加で撮って送ってください。(複数枚可)</div>
             <label style={sx.damageBtn}>＋ 損傷写真を追加
@@ -231,18 +290,21 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
 
       {step === 'submit' && (
         <>
-          <div style={sx.captureHead}><span style={sx.captureTitle}>提出前の確認</span><span style={{ fontSize: 13, color: C.onDarkDim, fontFamily: FONT.sans }}>{multi ? `${containers.length - incomplete.length}/${containers.length} コンテナ` : `${done}/${total} 撮影`}</span></div>
+          <div style={sx.captureHead}><span style={sx.captureTitle}>提出前の確認</span><span style={{ fontSize: 13, color: C.text, fontFamily: FONT.sans }}>{multi ? `${containers.length - incomplete.length}/${containers.length} コンテナ` : `${done}/${total} 撮影`}</span></div>
+          {needsNo && containers.some((c) => isPendingNo(c.containerNo) || !c.sealNo) && (
+            <div style={{ ...sx.numBox, margin: '0 0 12px', fontFamily: FONT.sans, fontSize: 14 }}>コンテナ番号またはシール番号がまだ入力されていません。<button type="button" onClick={() => setStep('capture')} style={{ ...sx.textBtn, width: 'auto', display: 'inline', margin: 0, padding: 0, color: C.teal, textDecoration: 'underline', fontSize: 14 }}>入力する</button></div>
+          )}
           {incomplete.length > 0 ? (
             <>
-              <Card dark style={{ ...sx.warnCard, textAlign: 'center' }}>
-                <div style={{ fontSize: 26, marginBottom: 6 }}>⚠️</div>
-                <div style={{ fontWeight: 800, color: C.onDark, fontFamily: FONT.sans }}>{multi ? `コンテナ ${incomplete.length}本が未完了です` : `必須項目が ${missingSlots.length}件 不足しています`}</div>
-                <div style={{ fontSize: 12, color: C.onDarkDim, marginTop: 6, fontFamily: FONT.sans }}>不足している項目を撮影すると完了します。</div>
+              <Card style={{ ...sx.warnCard, textAlign: 'center' }}>
+                <div style={{ fontSize: 26, marginBottom: 6 }}>!</div>
+                <div style={{ fontWeight: 700, color: C.textStrong, fontFamily: FONT.sans }}>{multi ? `コンテナ ${incomplete.length}本が未完了です` : `${[missingSlots.length ? `写真が${missingSlots.length}枚` : '', checksLeft(container).length ? `検品項目が${checksLeft(container).length}件` : ''].filter(Boolean).join('、')} 残っています`}</div>
+                <div style={{ fontSize: 12, color: C.text, marginTop: 6, fontFamily: FONT.sans }}>保存を押していない検品結果は届きません。</div>
               </Card>
               {multi
                 ? incomplete.map((c) => (
                     <div key={c.id} style={sx.row}>
-                      <div style={{ flex: 1 }}><div style={sx.rowLabel}>{splitPlate(c.containerNo).body}</div><div style={sx.rowInstr}>{containerMissing(c).length}件 不足</div></div>
+                      <div style={{ flex: 1 }}><div style={sx.rowLabel}>{splitPlate(c.containerNo).body}</div><div style={sx.rowInstr}>{containerMissing(c).length + checksLeft(c).length}件 不足</div></div>
                       <button type="button" onClick={() => { setActiveId(c.id); setStep('capture'); }} style={sx.shoot}>移動</button>
                     </div>
                   ))
@@ -252,14 +314,17 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
                       <Badge tone="negative">不足</Badge>
                     </div>
                   ))}
-              <Button onClick={() => { if (multi && incomplete[0]) setActiveId(incomplete[0].id); setStep('capture'); }} style={sx.cta}>不足分を撮影する</Button>
+              {!multi && checksLeft(container).map((k) => (
+                <div key={k.key} style={sx.row}><div style={{ flex: 1 }}><div style={sx.rowLabel}>{k.label}</div></div><Badge tone="negative">未入力</Badge></div>
+              ))}
+              <Button onClick={() => { if (multi && incomplete[0]) setActiveId(incomplete[0].id); setStep('capture'); }} style={sx.cta}>残りを入力する</Button>
               <button type="button" onClick={() => setSubmitted(true)} style={sx.textBtn}>このまま提出</button>
             </>
           ) : (
             <>
-              <Card dark style={{ ...sx.infoCard, textAlign: 'center' }}>
+              <Card style={{ ...sx.infoCard, textAlign: 'center' }}>
                 <div style={{ fontSize: 26, marginBottom: 6 }}>✓</div>
-                <div style={{ fontWeight: 800, color: C.onDark, fontFamily: FONT.sans }}>{multi ? `コンテナ ${containers.length}本すべて撮影しました` : `必須 ${total}枚すべて撮影しました`}</div>
+                <div style={{ fontWeight: 700, color: C.textStrong, fontFamily: FONT.sans }}>{multi ? `コンテナ ${containers.length}本すべて撮影しました` : `${staged ? `${stage.label}の` : ''}写真${total}枚${stage.checks.length ? 'と検品項目' : ''}がそろいました`}</div>
               </Card>
               <Button onClick={() => setSubmitted(true)} style={sx.cta}>提出</Button>
             </>
@@ -273,6 +338,7 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
             <div style={sx.modalCheck}>✓</div>
             <div style={sx.modalTitle}>送信が完了しました。</div>
             <div style={sx.modalText}>撮影した写真は事務所へ届いています。この画面はそのまま閉じてください。</div>
+            {staged && <Button variant="ghost" onClick={() => { setSubmitted(false); setStep('intro'); }} style={{ marginTop: 16 }}>ほかの工程を続ける</Button>}
           </div>
         </div>
       )}
@@ -280,20 +346,52 @@ export function WorkerCapture({ client = getWorkerClient() }: { client?: WorkerC
   );
 }
 
+/** コンテナ番号・シール番号の入力。番号未定のまま依頼された場合もここで確定する。 */
+function NumberForm({ container, kind, onSave }: { container: Container; kind: WorkKind; onSave: (v: { containerNo: string; sealNo: string | null }) => Promise<void> }) {
+  const pending = isPendingNo(container.containerNo);
+  const [no, setNo] = useState(pending ? '' : container.containerNo);
+  const [seal, setSeal] = useState(container.sealNo ?? '');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const clean = kind === 'container' ? no.replace(/[\s-]/g, '').toUpperCase() : no.trim();
+  const odd = kind === 'container' && clean.length > 0 && !iso6346Valid(clean);
+  const dirty = (clean !== '' && clean !== container.containerNo) || seal.trim() !== (container.sealNo ?? '');
+  async function save() {
+    setBusy(true); setMsg(null);
+    try { await onSave({ containerNo: clean, sealNo: seal.trim() || null }); setNo(clean); setMsg({ ok: true, text: '保存しました。' }); }
+    catch { setMsg({ ok: false, text: '保存できませんでした。電波の届く場所でもう一度押してください。' }); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div style={sx.numBox}>
+      <label style={sx.numLabel}>コンテナ番号
+        <input value={no} onChange={(e) => { setNo(e.target.value); setMsg(null); }} placeholder="例: TCLU1234567" autoCapitalize="characters" autoComplete="off" style={sx.numInput} />
+      </label>
+      {odd && <div role="alert" style={sx.numWarn}>番号が正しくない可能性があります。扉の表示(英字4+数字7桁)と見比べてください。</div>}
+      <label style={sx.numLabel}>シール番号
+        <input value={seal} onChange={(e) => { setSeal(e.target.value); setMsg(null); }} autoCapitalize="characters" autoComplete="off" style={sx.numInput} />
+      </label>
+      <Button onClick={save} disabled={!dirty || busy} style={{ width: '100%' }}>{busy ? '保存しています' : '番号を保存'}</Button>
+      {msg && <div role="status" style={{ ...sx.numWarn, color: msg.ok ? C.positive : C.negative, margin: '8px 0 0' }}>{msg.text}</div>}
+    </div>
+  );
+}
+
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
-    <div style={sx.infoRow}><span style={sx.infoDot} /><span style={sx.infoLabel}>{label}</span><span style={sx.infoValue}>{value}</span></div>
+    <div style={sx.infoRow}><span style={sx.infoLabel}>{label}</span><span style={sx.infoValue}>{value}</span></div>
   );
 }
 
 function SlotRow({ slot, done, onShoot }: { slot: RequiredPhotoSlot; done: boolean; onShoot: (f: Blob) => void }) {
   return (
     <div style={sx.row}>
-      <div style={{ flex: 1 }}>
+      <SlotDiagram slotKey={slot.key} width={84} />
+      <div style={{ flex: 1, minWidth: 0 }}>
         <div style={sx.rowLabel}>{slotLabel(slot.key, slot.label)}</div>
         <div style={sx.rowInstr}>{slotInstruction(slot.key, slot.instruction)}</div>
+        {done && <Badge tone="positive" style={{ marginTop: 6 }}>撮影済み</Badge>}
       </div>
-      {done && <Badge tone="positive" style={{ marginRight: 8 }}>完了</Badge>}
       <label style={done ? sx.reshoot : sx.shoot}>{done ? '撮り直し' : '撮影'}
         <input type="file" accept="image/*" capture="environment" hidden
           onChange={(e) => { const f = e.target.files?.[0]; if (f) onShoot(f); e.target.value = ''; }} />
@@ -303,53 +401,59 @@ function SlotRow({ slot, done, onShoot }: { slot: RequiredPhotoSlot; done: boole
 }
 
 const sx = {
-  page: { padding: 16, maxWidth: 440, margin: '0 auto' } as const,
-  header: { paddingBottom: 14, borderBottom: '0.5px solid rgba(159,178,194,0.15)', marginBottom: 14 } as const,
-  breadcrumb: { fontFamily: FONT.sans, fontSize: 12, color: C.onDarkDim, marginBottom: 8 } as const,
+  stageBtn: { display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center', gap: 12, textAlign: 'left' as const, padding: '15px 14px', marginBottom: 8, background: C.white, border: `1px solid ${C.lineStrong}`, borderRadius: 4, fontFamily: FONT.sans, color: C.textStrong, cursor: 'pointer' } as const,
+  stageSub: { display: 'block', fontSize: 13, color: C.text, marginTop: 4 } as const,
+  back: { border: 0, background: 'none', padding: '12px 0 0', color: C.teal, textDecoration: 'underline', fontSize: 14, fontFamily: FONT.sans, cursor: 'pointer' } as const,
+  numBox: { background: C.surfaceAlt, padding: 14, marginTop: 14 } as const,
+  numLabel: { display: 'block', fontFamily: FONT.sans, fontSize: 13, fontWeight: 700, marginBottom: 12 } as const,
+  numInput: { display: 'block', width: '100%', marginTop: 5, padding: '11px 12px', fontSize: 17, fontFamily: FONT.sans, border: `1px solid ${C.lineStrong}`, borderRadius: 4, background: C.white, color: C.textStrong } as const,
+  numWarn: { fontFamily: FONT.sans, fontSize: 13, color: C.caution, margin: '-4px 0 12px' } as const,
+  page: { background: C.white, padding: 16, maxWidth: 480, margin: '0 auto' } as const,
+  header: { paddingBottom: 14, borderBottom: `1px solid ${C.line}`, marginBottom: 14 } as const,
+  breadcrumb: { fontFamily: FONT.sans, fontSize: 12, color: C.text, marginBottom: 8 } as const,
   tabs: { display: 'flex', gap: 6, overflowX: 'auto' as const, paddingBottom: 4, marginBottom: 10 } as const,
-  tab: { flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6, background: '#16242F', border: `1px solid ${C.blue55}`, color: C.onDarkDim, borderRadius: 999, padding: '6px 12px', fontSize: 12, fontWeight: 700, fontFamily: FONT.sans, cursor: 'pointer', letterSpacing: '.03em' } as const,
+  tab: { flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6, background: C.surfaceAlt, border: `1px solid ${C.line}`, color: C.text, borderRadius: 999, padding: '6px 12px', fontSize: 12, fontWeight: 700, fontFamily: FONT.sans, cursor: 'pointer', letterSpacing: '.03em' } as const,
   tabActive: { background: C.teal, borderColor: C.teal, color: C.white } as const,
-  tabCount: { fontSize: 10, opacity: 0.8, fontWeight: 600 } as const,
+  tabCount: { fontSize: 10, opacity: 0.8, fontWeight: 700 } as const,
   tabsWrap: { marginTop: 10 } as const,
-  activePlate: { fontFamily: FONT.sans, fontSize: 13, fontWeight: 800, color: C.tealBright, letterSpacing: '.04em', marginTop: 2 } as const,
-  plate: { background: '#16242F', border: `1px solid ${C.blue55}`, borderLeft: `4px solid ${C.teal}`, borderRadius: 12, padding: '12px 16px', marginBottom: 12 } as const,
-  plateLabel: { fontFamily: FONT.sans, fontSize: 10, letterSpacing: '.12em', color: C.onDarkDim, marginBottom: 5 } as const,
-  plateNo: { fontFamily: FONT.sans, fontWeight: 800, fontSize: 26, letterSpacing: '.06em', color: C.onDark, display: 'flex', alignItems: 'center', gap: 10 } as const,
+  activePlate: { fontFamily: FONT.sans, fontSize: 13, fontWeight: 700, color: C.tealStrong, letterSpacing: '.04em', marginTop: 2 } as const,
+  plate: { background: C.surfaceAlt, border: `1px solid ${C.line}`, borderRadius: 4, padding: '12px 16px', marginBottom: 12 } as const,
+  plateLabel: { fontFamily: FONT.sans, fontSize: 10, color: C.text, marginBottom: 5 } as const,
+  plateNo: { fontFamily: FONT.sans, fontWeight: 700, fontSize: 26, letterSpacing: '.06em', color: C.textStrong, display: 'flex', alignItems: 'center', gap: 10 } as const,
   check: { background: C.teal, color: C.white, borderRadius: 7, padding: '0 10px', fontSize: 20, lineHeight: '30px' } as const,
   infoCard: { padding: 14, marginBottom: 12 } as const,
   infoRow: { display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', fontFamily: FONT.sans } as const,
-  infoDot: { width: 7, height: 7, borderRadius: 999, background: C.teal, flexShrink: 0 } as const,
-  infoLabel: { fontSize: 12, color: C.onDarkDim, width: 78, flexShrink: 0 } as const,
-  infoValue: { fontSize: 14, color: C.onDark, fontWeight: 600 } as const,
+  infoLabel: { fontSize: 12, color: C.text, width: 78, flexShrink: 0 } as const,
+  infoValue: { fontSize: 14, color: C.textStrong, fontWeight: 700 } as const,
   warnCard: { marginBottom: 12, padding: '12px 14px', borderLeft: `4px solid ${C.caution}` } as const,
   errorCard: { marginTop: 12, padding: '10px 14px', borderLeft: `4px solid ${C.negative}` } as const,
-  syncRow: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, padding: '9px 12px', borderRadius: 10, background: 'rgba(159,178,194,0.1)', fontFamily: FONT.sans, fontSize: 12.5, color: C.onDarkDim } as const,
+  syncRow: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, padding: '9px 12px', borderRadius: 4, background: C.line, fontFamily: FONT.sans, fontSize: 12.5, color: C.text } as const,
   syncDot: { width: 8, height: 8, borderRadius: 999, flexShrink: 0 } as const,
   sectionHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '6px 0 8px' } as const,
-  sectionTitle: { fontWeight: 700, color: C.onDark, fontFamily: FONT.sans } as const,
-  countDim: { fontSize: 12, color: C.onDarkDim, fontFamily: FONT.sans } as const,
-  groupLabel: { fontFamily: FONT.sans, fontSize: 13, fontWeight: 700, color: C.tealBright, marginBottom: 4 } as const,
+  sectionTitle: { fontWeight: 700, color: C.textStrong, fontFamily: FONT.sans } as const,
+  countDim: { fontSize: 12, color: C.text, fontFamily: FONT.sans } as const,
+  groupLabel: { fontFamily: FONT.sans, fontSize: 13, fontWeight: 700, color: C.tealStrong, marginBottom: 4 } as const,
   groupHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 } as const,
-  previewRow: { fontFamily: FONT.sans, fontSize: 13, color: C.onDarkDim, padding: '2px 0' } as const,
+  previewRow: { fontFamily: FONT.sans, fontSize: 13, color: C.text, padding: '2px 0' } as const,
   captureHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 } as const,
-  captureTitle: { fontFamily: FONT.sans, fontWeight: 800, fontSize: 18, color: C.onDark } as const,
-  progressTrack: { height: 6, background: 'rgba(159,178,194,0.2)', borderRadius: 999, overflow: 'hidden' } as const,
+  captureTitle: { fontFamily: FONT.sans, fontWeight: 700, fontSize: 18, color: C.textStrong } as const,
+  progressTrack: { height: 6, background: C.line, borderRadius: 999, overflow: 'hidden' } as const,
   progressFill: { height: '100%', background: C.teal, borderRadius: 999, transition: 'width .25s' } as const,
-  row: { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderTop: '0.5px solid rgba(159,178,194,0.2)' } as const,
-  rowLabel: { fontWeight: 600, color: C.onDark, fontSize: 14, fontFamily: FONT.sans } as const,
-  rowInstr: { fontSize: 12, color: C.onDarkDim, marginTop: 2, fontFamily: FONT.sans } as const,
-  shoot: { background: C.teal, color: C.white, borderRadius: 8, padding: '7px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: FONT.sans, boxShadow: '0 4px 12px -4px rgba(1,136,143,.45)', flexShrink: 0 } as const,
-  reshoot: { background: 'transparent', color: C.onDarkDim, border: `1px solid ${C.onDarkDim}`, borderRadius: 8, padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: FONT.sans, flexShrink: 0 } as const,
-  damageBox: { marginTop: 18, padding: 14, border: `1px dashed ${C.negative}`, borderRadius: 12, background: 'rgba(220,38,38,0.06)' } as const,
+  row: { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderTop: `1px solid ${C.line}` } as const,
+  rowLabel: { fontWeight: 700, color: C.textStrong, fontSize: 14, fontFamily: FONT.sans } as const,
+  rowInstr: { fontSize: 12, color: C.text, marginTop: 2, fontFamily: FONT.sans } as const,
+  shoot: { background: C.teal, color: C.white, borderRadius: 4, padding: '11px 18px', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: FONT.sans, flexShrink: 0 } as const,
+  reshoot: { background: 'transparent', color: C.text, border: `1px solid ${C.text}`, borderRadius: 4, padding: '10px 10px', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: FONT.sans, flexShrink: 0 } as const,
+  damageBox: { marginTop: 18, padding: 14, border: `1px dashed ${C.negative}`, borderRadius: 4, background: 'rgba(220,38,38,0.06)' } as const,
   damageHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontFamily: FONT.sans } as const,
-  damageHint: { fontSize: 12, color: C.onDarkDim, margin: '6px 0 10px', fontFamily: FONT.sans } as const,
-  damageBtn: { display: 'inline-block', background: 'transparent', color: C.negative, border: `1px solid ${C.negative}`, borderRadius: 8, padding: '8px 14px', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: FONT.sans } as const,
+  damageHint: { fontSize: 12, color: C.text, margin: '6px 0 10px', fontFamily: FONT.sans } as const,
+  damageBtn: { display: 'inline-block', background: 'transparent', color: C.negative, border: `1px solid ${C.negative}`, borderRadius: 4, padding: '8px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: FONT.sans } as const,
   cta: { width: '100%', marginTop: 18, padding: 12, fontSize: 15 } as const,
-  textBtn: { display: 'block', width: '100%', marginTop: 10, background: 'transparent', border: 0, color: C.onDarkDim, fontFamily: FONT.sans, fontSize: 13, cursor: 'pointer' } as const,
-  footNote: { textAlign: 'center' as const, fontFamily: FONT.sans, fontSize: 12, color: C.onDarkDim, marginTop: 12 } as const,
+  textBtn: { display: 'block', width: '100%', marginTop: 10, background: 'transparent', border: 0, color: C.text, fontFamily: FONT.sans, fontSize: 13, cursor: 'pointer' } as const,
+  footNote: { textAlign: 'center' as const, fontFamily: FONT.sans, fontSize: 12, color: C.text, marginTop: 12 } as const,
   overlay: { position: 'fixed' as const, inset: 0, background: 'rgba(15,27,38,.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 50 } as const,
-  modal: { background: C.white, borderRadius: 16, padding: '28px 24px', maxWidth: 340, width: '100%', textAlign: 'center' as const, fontFamily: FONT.sans } as const,
-  modalCheck: { width: 52, height: 52, margin: '0 auto 14px', borderRadius: 999, background: C.tealTint, color: C.teal, fontSize: 28, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' } as const,
-  modalTitle: { fontSize: 19, fontWeight: 800, color: C.navy } as const,
+  modal: { background: C.white, borderRadius: 4, padding: '28px 24px', maxWidth: 340, width: '100%', textAlign: 'center' as const, fontFamily: FONT.sans } as const,
+  modalCheck: { width: 52, height: 52, margin: '0 auto 14px', borderRadius: 999, background: C.tealTint, color: C.teal, fontSize: 28, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' } as const,
+  modalTitle: { fontSize: 19, fontWeight: 700, color: C.navy } as const,
   modalText: { fontSize: 13, color: C.text, marginTop: 8, lineHeight: 1.6 } as const,
 };

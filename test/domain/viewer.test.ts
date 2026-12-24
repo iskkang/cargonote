@@ -24,12 +24,12 @@ test('builds a viewer manifest with route, customer, labels, and signed urls', (
   expect(m.customer).toBe('青島パートナー');
   expect(m.containers).toHaveLength(1);
   expect(m.containers[0].containerNo).toBe('ABCD1234567');
-  expect(m.containers[0].photos[0]).toEqual({ slotKey: 'seal', label: 'シール接写', thumbUrl: 'https://s/seal-t', displayUrl: 'https://s/seal-d', hash: 'h', capturedAt: '2026-07-02T00:00:00Z' });
+  expect(m.containers[0].photos[0]).toEqual({ stage: 'バンニング', slotKey: 'seal', label: 'シール接写', thumbUrl: 'https://s/seal-t', displayUrl: 'https://s/seal-d', hash: 'h', capturedAt: '2026-07-02T00:00:00Z' });
 });
 
-test('falls back to slotKey as label and empty string for missing urls', () => {
+test('uses the Japanese slot name as label and empty string for missing urls', () => {
   const review2: WorkOrderReview = { ...review, template: { ...template, requiredPhotos: [] }, containers: [{ container: review.containers[0].container, photos: [ph('csc', 'csc-t.webp', 'csc-d.webp')] }] };
   const m = buildViewerManifest(review2, {});
-  expect(m.containers[0].photos[0].label).toBe('csc');
+  expect(m.containers[0].photos[0].label).toBe('CSC プレート');
   expect(m.containers[0].photos[0].thumbUrl).toBe('');
 });

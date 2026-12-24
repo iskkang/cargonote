@@ -12,6 +12,7 @@ export interface TemplateRules {
   csc_exempt?: boolean;
   seal_type?: string;
   seal_position?: string;
+  flow?: string;
 }
 
 export interface WorkTypeTemplate {
@@ -39,8 +40,10 @@ export interface WorkOrder {
   id: string; customerId: string; templateId: string; workDate: string | null;
   status: WorkOrderStatus; assigneeName: string | null; assigneeContact: string | null; assigneeEmail: string | null; shipperLabel: string | null;
   plannedContainerType: string | null; plannedContainerCount: number | null;
+  bookingNo?: string | null; vessel?: string | null; cutDate?: string | null;
+  cargoName?: string | null; cargoQty?: number | null; cargoUnit?: string | null;
 }
-export interface Container { id: string; workOrderId: string; containerNo: string; sealNo: string | null; workerMemo: string | null; }
+export interface Container { id: string; workOrderId: string; containerNo: string; sealNo: string | null; workerMemo: string | null; checks?: Record<string, { v: string; note?: string }>; }
 export interface Photo {
   id: string; containerId: string; slotKey: string | null;
   originalPath: string | null; displayPath: string | null; thumbPath: string | null;

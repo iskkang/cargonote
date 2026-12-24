@@ -1,21 +1,22 @@
+// 白地に細い罫線、色は意味のあるところだけに使う。影とグラデーションは使わない。
 export const C = {
-  teal: '#01888F', tealStrong: '#016F75', tealHeavy: '#015056', tealBright: '#16A9B0', tealTint: '#E2F1F2',
-  navy: '#0F1B26', brandNavy: '#0B2247', blue50: '#16334B', blue45: '#1B3E5C', blue55: '#22507A',
-  page1: '#D7DEE5', page2: '#C9D2DB',
-  onDark: '#E7ECF1', onDarkDim: '#9FB2C2',
-  text: '#5A6B7D', textStrong: '#0F1B26', muted: '#8895A2',
-  line: '#E1E7ED', white: '#fff', surfaceAlt: '#EEF2F5',
-  positive: '#15A34A', positiveTint: '#E6F6EC',
-  caution: '#E0A100', cautionTint: '#FBF1D6',
-  negative: '#DC2626', negativeTint: '#FCEAEA',
+  teal: '#017A80', tealStrong: '#01666B', tealHeavy: '#014F54', tealBright: '#01888F', tealTint: '#E4F1F1',
+  navy: '#17212B', brandNavy: '#0B2247', blue50: '#16334B', blue45: '#1B3E5C', blue55: '#22507A',
+  page1: '#F1F3F5', page2: '#F1F3F5',
+  onDark: '#FFFFFF', onDarkDim: '#C6D0D9',
+  text: '#4A5866', textStrong: '#17212B', muted: '#66737F',
+  line: '#D5DBE0', lineStrong: '#AEB8C1', white: '#fff', surfaceAlt: '#EDF0F2',
+  positive: '#1B7A3E', positiveTint: '#E5F3EA',
+  caution: '#8A5A00', cautionTint: '#FCF1D2',
+  negative: '#B9281C', negativeTint: '#FBE9E7',
 } as const;
-export const R = { sm: 7, md: 10, lg: 14, xl: 16, pill: 999 } as const;
+export const R = { sm: 3, md: 4, lg: 6, xl: 6, pill: 3 } as const;
 export const SH = {
-  card: '0 1px 3px rgba(15,27,38,.08)',
-  hover: '0 6px 18px -6px rgba(15,27,38,.25)',
-  dark: '0 14px 30px -16px rgba(15,27,38,.5)',
-  primary: '0 8px 20px -8px rgba(1,136,143,.5)',
+  card: 'none',
+  hover: '0 6px 18px -8px rgba(23,33,43,.35)',
+  dark: '0 14px 30px -16px rgba(23,33,43,.5)',
+  primary: 'none',
 } as const;
 export const FONT = {
-  sans: 'Pretendard, -apple-system, "Malgun Gothic", sans-serif',
+  sans: '"BIZ UDPGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif',
 } as const;

@@ -12,6 +12,14 @@ import { ShareLinkBar } from '../ui/ShareLinkBar';
 import { useConfirm, useToast } from '../ui/overlays';
 import { analyzeReview, type AiReview, type AiIssue } from './ai';
 import { useT } from './i18n';
+import { SlotDiagram } from '../ui/SlotDiagram';
+import { RequestMessage } from '../ui/RequestMessage';
+import { buildReminder } from '../domain/requestText';
+import { kindOf } from '../domain/workKind';
+import { checkResults, flowOf, slotsOf } from '../domain/flows';
+import { cargoText } from '../domain/viewer';
+import { CheckTable, takenAt } from '../ui/CheckTable';
+import { cutText, shortDate } from '../domain/cut';
 import { C, FONT } from '../ui/tokens';
 
 export function ReviewPanel({
@@ -29,6 +37,8 @@ export function ReviewPanel({
   const [review, setReview] = useState<WorkOrderReview | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [publishedToken, setPublishedToken] = useState<string | null>(null);
+  const [workerToken, setWorkerToken] = useState<string | null>(null);
+  const [remind, setRemind] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -45,6 +55,7 @@ export function ReviewPanel({
         if (cancelled) return;
         if (!r) { setLoadError(true); return; }
         setReview(r);
+        repo.getWorkerToken(workOrderId).then((tok) => !cancelled && setWorkerToken(tok)).catch(() => {});
         const paths = r.containers.flatMap((c) => c.photos.flatMap((p) => [p.thumbPath, p.displayPath].filter((x): x is string => !!x)));
         thumbUrls(paths).then((u) => !cancelled && setUrls(u)).catch(() => {});
         if (r.order.status === 'published') {
@@ -64,7 +75,7 @@ export function ReviewPanel({
   if (loadError) return (
     <section style={{ fontFamily: FONT.sans, padding: 20 }}>
       <div style={sx.header}>
-        <Button variant="ghost" onClick={onBack}>← {backLabel}</Button>
+        <Button variant="ghost" onClick={onBack}>{backLabel}</Button>
       </div>
       <div style={{ color: C.text, fontSize: 14, marginBottom: 12 }}>{t.review.loadErr}</div>
       <Button onClick={() => setReloadKey((k) => k + 1)}>{t.review.retry}</Button>
@@ -74,7 +85,7 @@ export function ReviewPanel({
     <section style={{ fontFamily: FONT.sans }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Skeleton height={40} width={220} />
-        <Skeleton height={220} style={{ borderRadius: 12 }} />
+        <Skeleton height={220} style={{ borderRadius: 4 }} />
       </div>
     </section>
   );
@@ -90,6 +101,21 @@ export function ReviewPanel({
   const missing = req - cap;
   const damagePhotos = review.containers.flatMap((c) => c.photos.filter((p) => p.slotKey === DAMAGE_SLOT));
   const damageCount = damagePhotos.length;
+  const kind = kindOf(review.template);
+  const flow = flowOf(review.template);
+  const expectedQty = review.containers.length === 1 ? review.order.cargoQty ?? null : null;
+  const results = review.containers.map((c) => ({ no: c.container.containerNo, rows: checkResults(flow, c.container.checks, expectedQty) })).filter((x) => x.rows.length);
+  const ngCount = results.reduce((n, x) => n + x.rows.filter((r) => r.ng).length, 0);
+  const o = review.order;
+  const facts = ([
+    ['依頼先', review.customer?.name ?? ''], ['業務', flow.key === 'vanning' ? `${flow.label}(${review.template.route ?? ''})` : flow.label], ['貨物', cargoText(o) ?? ''], [flow.reference, o.bookingNo ?? ''], [flow.carrier ?? '', o.vessel ?? ''],
+    [flow.deadline, o.cutDate ? `${shortDate(o.cutDate)}${o.status === 'published' ? '' : ` ${cutText(o.cutDate)}`}` : ''], [t.board.editDate, o.workDate ? shortDate(o.workDate) : ''],
+  ] as [string, string][]).filter(([k, v]) => k && v);
+  const workerLink = workerToken ? `${location.origin}/c/${workerToken}` : null;
+  const reminder = workerLink ? buildReminder({
+    company: review.customer?.name ?? '', person: o.assigneeName, kind, flow, cargo: cargoText(o), nos: review.containers.map((c) => c.container.containerNo), requiredCount: req,
+    bookingNo: o.bookingNo ?? null, vessel: o.vessel ?? null, cutDate: o.cutDate ?? null, warning: null, link: workerLink,
+  }, missing) : '';
   const thumbList = review.containers.flatMap((c) => c.photos.map((p) => p.thumbPath && urls[p.thumbPath]).filter(Boolean) as string[]);
 
   async function publish() {
@@ -136,7 +162,7 @@ export function ReviewPanel({
       <section style={{ fontFamily: FONT.sans }}>
         <div style={sx.header}>
           <Button variant="ghost" onClick={startAsReport ? onBack : () => setShowReport(false)}>
-            {startAsReport ? `← ${backLabel}` : `← ${t.review.reviewBack}`}
+            {startAsReport ? backLabel : t.review.reviewBack}
           </Button>
           <span style={{ fontSize: 13, color: C.text }}>{t.review.published}</span>
         </div>
@@ -148,9 +174,9 @@ export function ReviewPanel({
           <div style={sx.reportHead}>
             <div>
               <div style={sx.reportKicker}>{t.review.kicker}</div>
-              <div style={sx.reportTitle}>{review.template.route} · {firstContainer?.containerNo}</div>
+              <div style={sx.reportTitle}>{firstContainer?.containerNo}{review.containers.length > 1 ? ` ほか${review.containers.length - 1}件` : ''}</div>
             </div>
-            <span style={sx.verified}>{t.review.verified}<br /><span style={{ fontSize: 9, fontWeight: 600 }}>{t.review.verifiedSub}</span></span>
+            <span style={sx.verified}>{t.review.verified}<br /><span style={{ fontSize: 9, fontWeight: 700 }}>{t.review.verifiedSub}</span></span>
           </div>
           <div style={{ padding: 18 }}>
             <div style={sx.tiles}>
@@ -164,9 +190,10 @@ export function ReviewPanel({
                 {thumbList.slice(0, 6).map((u, i) => <img key={i} src={u} alt="" style={sx.reportThumb} />)}
               </div>
             )}
+            {results.map((x) => <div key={x.no} style={{ marginTop: 14 }}>{results.length > 1 && <div style={{ fontWeight: 700, marginBottom: 6 }}>{x.no}</div>}<CheckTable rows={x.rows} showStage /></div>)}
             <div style={sx.chainRow}>
-              <span style={{ fontSize: 12, color: C.text }}>{t.review.publishedBy} · {review.customer?.name ?? ''}</span>
-              <span style={{ fontSize: 12, color: C.teal, fontWeight: 600 }}>{t.review.locked}</span>
+              <span style={{ fontSize: 12, color: C.text }}>{review.customer?.name ?? ''}</span>
+              <span style={{ fontSize: 12, color: C.teal, fontWeight: 700 }}>{t.review.locked}</span>
             </div>
           </div>
         </Card>
@@ -182,24 +209,30 @@ export function ReviewPanel({
   return (
     <section style={{ fontFamily: FONT.sans }}>
       <div style={sx.header}>
-        <Button variant="ghost" onClick={onBack}>← {backLabel}</Button>
-        <span style={{ fontSize: 13, color: C.text }}>{review.customer?.name} · {review.template.route}</span>
-      </div>
+        <Button variant="ghost" onClick={onBack}>{backLabel}</Button>
+        </div>
+      <dl style={sx.facts}>
+        {facts.map(([k, v]) => <div key={k}><dt style={sx.factK}>{k}</dt><dd style={sx.factV}>{v}</dd></div>)}
+      </dl>
 
       <div className="cn-review" style={sx.split}>
         <div>
           {review.containers.map(({ container, photos }) => (
             <div key={container.id} style={{ marginBottom: 18 }}>
               <div style={sx.plateRow}>
-                <div style={sx.plate}>{container.containerNo}</div>
-                <Button onClick={() => runAi(container.id, container.containerNo, photos)}
-                  disabled={ai[container.id] === 'loading'} style={{ padding: '9px 16px', fontSize: 13.5 }}>
+                <div><div style={sx.plate}>{container.containerNo}</div>{kind === 'container' && <div style={{ fontSize: 13, color: container.sealNo ? C.textStrong : C.text, marginTop: 2 }}>{t.review.seal} {container.sealNo || '未入力'}</div>}</div>
+                <Button variant="ghost" onClick={() => runAi(container.id, container.containerNo, photos)}
+                  disabled={ai[container.id] === 'loading'} style={{ padding: '7px 12px', fontSize: 13 }}>
                   {ai[container.id] === 'loading' ? t.review.aiRunning : t.review.aiRun}
                 </Button>
               </div>
               <AiReviewCard result={ai[container.id]} t={t} />
+              {flow.stages.map((st) => (
+                <div key={st.key} style={{ marginBottom: 18 }}>
+                {flow.stages.length > 1 && <div style={sx.stageHead}>{st.label}</div>}
+                <CheckTable rows={checkResults({ ...flow, stages: [st] }, container.checks, expectedQty)} />
               <div style={sx.grid}>
-                {slots.map((slot, i) => {
+                {slotsOf(st, slots).map((slot, i) => {
                   const photo = photos.find((p) => p.slotKey === slot.key);
                   const url = photo?.thumbPath ? urls[photo.thumbPath] : undefined;
                   const large = (photo?.displayPath && urls[photo.displayPath]) || url;
@@ -209,15 +242,18 @@ export function ReviewPanel({
                       <div style={{ position: 'relative' }}>
                         {url
                           ? <img src={url} alt={slotLabel(slot.key, slot.label)} style={{ ...sx.pthumb, cursor: 'zoom-in' }} onClick={() => large && setLightbox(large)} />
-                          : <div style={{ ...sx.pthumb, ...sx.pmiss }}>{t.review.notCaptured}</div>}
+                          : <div style={{ ...sx.pthumb, ...sx.pmiss }} title={t.review.notCaptured}><SlotDiagram slotKey={slot.key} width={104} /></div>}
                         <span style={sx.pnum}>{String(i + 1).padStart(2, '0')}</span>
                       </div>
                       <div style={sx.plabel}>{slotLabel(slot.key, slot.label)}</div>
+                      {photo?.capturedAt && <div style={{ fontSize: 11.5, color: C.text, marginBottom: 4 }}>{takenAt(photo.capturedAt)}</div>}
                       <Badge tone={done ? 'positive' : 'negative'}>{done ? t.review.captured2 : t.review.missing2}</Badge>
                     </div>
                   );
                 })}
               </div>
+                </div>
+              ))}
             </div>
           ))}
 
@@ -244,11 +280,12 @@ export function ReviewPanel({
 
         <Card style={{ alignSelf: 'flex-start' }}>
           <div style={{ fontWeight: 700, color: C.navy, marginBottom: 12 }}>{t.review.summary}</div>
-          <div style={sx.bigPct}>{pct}<span style={{ fontSize: 18 }}>%</span> <span style={{ fontSize: 13, color: C.text, fontWeight: 600 }}>{t.review.rate}</span></div>
+          <div style={sx.bigPct}>{pct}<span style={{ fontSize: 18 }}>%</span> <span style={{ fontSize: 13, color: C.text, fontWeight: 700 }}>{t.review.rate}</span></div>
           <div style={sx.pctTrack}><div style={{ ...sx.pctFill, width: `${pct}%` }} /></div>
           <SumRow label={t.review.captured} value={`${cap}${t.review.unit}`} dot={C.positive} />
           <SumRow label={t.review.missing} value={`${missing}${t.review.unit}`} dot={missing ? C.negative : C.muted} />
           <SumRow label={t.review.damage} value={`${damageCount}${t.review.unit}`} dot={damageCount ? C.negative : C.muted} />
+          {flow.stages.some((x) => x.checks.length) && <SumRow label="検品の異常" value={`${ngCount}件`} dot={ngCount ? C.negative : C.muted} />}
           {publishedToken ? (
             <>
               <Button onClick={() => setShowReport(true)} style={{ width: '100%', marginTop: 14 }}>
@@ -263,8 +300,22 @@ export function ReviewPanel({
               {publishing ? t.review.publishing : t.review.publish}
             </Button>
           )}
+          {workerLink && !publishedToken && (
+            <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{t.review.workerHead}</div>
+              <ShareLinkBar url={workerLink} title="撮影のお願い" testId="worker-link" />
+              {missing > 0 && <Button variant="ghost" onClick={() => setRemind((v) => !v)} style={{ width: '100%', marginTop: 12 }}>{t.review.reminderHead}</Button>}
+            </div>
+          )}
         </Card>
       </div>
+
+      {remind && missing > 0 && workerLink && (
+        <Card style={{ marginTop: 18 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>{t.review.reminderHead}</div>
+          <RequestMessage text={reminder} subject={`${t.review.reminderSubject} ${firstContainer?.containerNo ?? ''}`} email={o.assigneeEmail} />
+        </Card>
+      )}
 
       {lightbox && (
         <div style={sx.lbOverlay} role="dialog" aria-modal="true" onClick={() => setLightbox(null)}>
@@ -280,7 +331,7 @@ function Tile({ label, value, accent }: { label: string; value: string; accent?:
   return (
     <div style={sx.tile}>
       <div style={{ fontSize: 11, color: C.muted }}>{label}</div>
-      <div style={{ fontSize: 18, fontWeight: 800, color: accent ?? C.navy, marginTop: 3 }}>{value}</div>
+      <div style={{ fontSize: 18, fontWeight: 700, color: accent ?? C.navy, marginTop: 3 }}>{value}</div>
     </div>
   );
 }
@@ -302,7 +353,7 @@ function AiReviewCard({ result, t }: { result: AiReview | 'loading' | 'error' | 
   const reshoots = r.photos.filter((p) => p.reshoot);
   return (
     <div style={sx.aiCard}>
-      <div style={sx.aiHead}><span>✨</span>{t.review.aiTitle}</div>
+      <div style={sx.aiHead}>{t.review.aiTitle}</div>
       <div style={sx.aiTiles}>
         <div style={sx.aiTile}>
           <div style={sx.aiTileLabel}>{t.review.aiNumber}</div>
@@ -336,40 +387,44 @@ function AiReviewCard({ result, t }: { result: AiReview | 'loading' | 'error' | 
 }
 
 const sx = {
+  stageHead: { fontSize: 15, fontWeight: 700, borderBottom: `1px solid ${C.lineStrong}`, paddingBottom: 5, marginBottom: 10 } as const,
+  facts: { display: 'flex', flexWrap: 'wrap' as const, gap: '8px 28px', margin: '0 0 20px', padding: '12px 16px', background: C.white, border: `1px solid ${C.line}` } as const,
+  factK: { fontSize: 12, color: C.text } as const,
+  factV: { margin: '2px 0 0', fontSize: 14, fontWeight: 700 } as const,
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 } as const,
-  split: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 260px', gap: 20, alignItems: 'start' } as const,
-  plate: { fontFamily: FONT.sans, fontWeight: 800, fontSize: 17, letterSpacing: '.06em', color: C.navy } as const,
+  split: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 300px', gap: 20, alignItems: 'start' } as const,
+  plate: { fontFamily: FONT.sans, fontWeight: 700, fontSize: 17, letterSpacing: '.06em', color: C.navy } as const,
   plateRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 10 } as const,
   aiErr: { fontFamily: FONT.sans, fontSize: 13, color: C.negative, margin: '-2px 0 12px' } as const,
-  aiCard: { background: C.tealTint, border: `1px solid ${C.tealBright}`, borderRadius: 12, padding: 14, margin: '-2px 0 14px' } as const,
-  aiHead: { display: 'flex', alignItems: 'center', gap: 7, fontFamily: FONT.sans, fontWeight: 800, fontSize: 14, color: C.tealHeavy, marginBottom: 10 } as const,
+  aiCard: { background: C.white, border: `1px solid ${C.lineStrong}`, borderRadius: 4, padding: 14, margin: '-2px 0 14px' } as const,
+  aiHead: { display: 'flex', alignItems: 'center', gap: 7, fontFamily: FONT.sans, fontWeight: 700, fontSize: 14, color: C.tealHeavy, marginBottom: 10 } as const,
   aiTiles: { display: 'flex', gap: 8, flexWrap: 'wrap' as const } as const,
-  aiTile: { flex: '1 1 140px', minWidth: 130, background: C.white, borderRadius: 10, padding: '10px 12px' } as const,
-  aiTileLabel: { fontSize: 11, color: C.muted, fontWeight: 600 } as const,
-  aiTileValue: { fontSize: 15, fontWeight: 800, marginTop: 3, lineHeight: 1.3 } as const,
+  aiTile: { flex: '1 1 140px', minWidth: 130, background: C.surfaceAlt, borderRadius: 4, padding: '10px 12px' } as const,
+  aiTileLabel: { fontSize: 11, color: C.muted, fontWeight: 700 } as const,
+  aiTileValue: { fontSize: 15, fontWeight: 700, marginTop: 3, lineHeight: 1.3 } as const,
   aiTileSub: { fontSize: 12, color: C.text, marginTop: 4 } as const,
-  aiReshoot: { marginTop: 12, paddingTop: 10, borderTop: `1px solid ${C.tealBright}` } as const,
+  aiReshoot: { marginTop: 12, paddingTop: 10, borderTop: `1px solid ${C.line}` } as const,
   aiChips: { display: 'flex', flexWrap: 'wrap' as const, gap: 6, marginTop: 7 } as const,
-  aiChip: { fontFamily: FONT.sans, fontSize: 12, fontWeight: 600, color: C.caution, background: C.cautionTint, borderRadius: 999, padding: '4px 11px' } as const,
+  aiChip: { fontFamily: FONT.sans, fontSize: 12, fontWeight: 700, color: C.caution, background: C.cautionTint, borderRadius: 999, padding: '4px 11px' } as const,
   grid: { display: 'flex', flexWrap: 'wrap' as const, gap: 10 } as const,
   pcard: { width: 120 } as const,
-  pthumb: { width: 120, height: 90, objectFit: 'cover' as const, borderRadius: 8, background: C.surfaceAlt, display: 'block' } as const,
+  pthumb: { width: 120, height: 90, objectFit: 'cover' as const, borderRadius: 4, background: C.surfaceAlt, display: 'block' } as const,
   pmiss: { display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: C.muted } as const,
   pnum: { position: 'absolute' as const, top: 6, left: 6, background: 'rgba(15,27,38,.72)', color: C.white, fontSize: 11, fontWeight: 700, borderRadius: 5, padding: '1px 6px' } as const,
-  plabel: { fontSize: 12, fontWeight: 600, color: C.textStrong, margin: '6px 0 4px' } as const,
-  bigPct: { fontFamily: FONT.sans, fontSize: 34, fontWeight: 800, color: C.navy, lineHeight: 1 } as const,
+  plabel: { fontSize: 12, fontWeight: 700, color: C.textStrong, margin: '6px 0 4px' } as const,
+  bigPct: { fontFamily: FONT.sans, fontSize: 34, fontWeight: 700, color: C.navy, lineHeight: 1 } as const,
   pctTrack: { height: 8, background: C.surfaceAlt, borderRadius: 999, overflow: 'hidden', margin: '10px 0 14px' } as const,
   pctFill: { height: '100%', background: C.positive, borderRadius: 999 } as const,
   sumRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 0', borderTop: `1px solid ${C.line}` } as const,
-  reportHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', background: C.brandNavy, padding: '18px 20px' } as const,
-  reportKicker: { fontFamily: FONT.sans, fontSize: 11, letterSpacing: '.08em', color: C.onDarkDim } as const,
-  reportTitle: { fontFamily: FONT.sans, fontSize: 19, fontWeight: 800, color: C.onDark, marginTop: 4 } as const,
-  verified: { border: `2px solid ${C.teal}`, color: C.teal, borderRadius: 8, padding: '6px 10px', fontSize: 12, fontWeight: 800, textAlign: 'center' as const, lineHeight: 1.2 } as const,
+  reportHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: `1px solid ${C.line}`, padding: '18px 20px' } as const,
+  reportKicker: { fontFamily: FONT.sans, fontSize: 11, color: C.text } as const,
+  reportTitle: { fontFamily: FONT.sans, fontSize: 19, fontWeight: 700, color: C.navy, marginTop: 4 } as const,
+  verified: { border: `2px solid ${C.teal}`, color: C.teal, borderRadius: 4, padding: '6px 10px', fontSize: 12, fontWeight: 700, textAlign: 'center' as const, lineHeight: 1.2 } as const,
   tiles: { display: 'flex', gap: 10, flexWrap: 'wrap' as const } as const,
-  tile: { flex: 1, minWidth: 80, background: C.surfaceAlt, borderRadius: 10, padding: '12px 14px' } as const,
-  reportThumb: { width: 96, height: 72, objectFit: 'cover' as const, borderRadius: 8, background: C.surfaceAlt } as const,
+  tile: { flex: 1, minWidth: 80, background: C.surfaceAlt, borderRadius: 4, padding: '12px 14px' } as const,
+  reportThumb: { width: 96, height: 72, objectFit: 'cover' as const, borderRadius: 4, background: C.surfaceAlt } as const,
   chainRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 12, borderTop: `1px solid ${C.line}` } as const,
   lbOverlay: { position: 'fixed' as const, inset: 0, background: 'rgba(15,27,38,.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 60, cursor: 'zoom-out' } as const,
-  lbImg: { maxWidth: '92vw', maxHeight: '88vh', objectFit: 'contain' as const, borderRadius: 8, cursor: 'default' } as const,
+  lbImg: { maxWidth: '92vw', maxHeight: '88vh', objectFit: 'contain' as const, borderRadius: 4, cursor: 'default' } as const,
   lbClose: { position: 'fixed' as const, top: 16, right: 20, width: 40, height: 40, borderRadius: 999, border: 0, background: 'rgba(255,255,255,.15)', color: C.white, fontSize: 18, cursor: 'pointer' } as const,
 };

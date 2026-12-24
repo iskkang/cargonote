@@ -59,11 +59,11 @@ export function CustomerManager({ repo }: { repo: AdminRepo }) {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 18 }}>
           {list.map((c) => (
-            <div key={c.id} data-testid="customer-row" className="cn-row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: C.white, border: `1px solid ${C.line}`, borderRadius: 10, flexWrap: 'wrap' }}>
+            <div key={c.id} data-testid="customer-row" className="cn-row" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: C.white, border: `1px solid ${C.line}`, borderRadius: 4, flexWrap: 'wrap' }}>
               <div style={{ flex: 1, minWidth: 160 }}>
-                <div style={{ fontWeight: 600, color: C.navy }}>{c.name}</div>
+                <div style={{ fontWeight: 700, color: C.navy }}>{c.name}</div>
                 <div style={{ fontSize: 12, color: C.text, marginTop: 2 }}>
-                  {[c.contactName, c.phone, c.email].filter(Boolean).join(' · ') || t.customer.noContact}
+                  {[c.contactName, c.phone, c.email].filter(Boolean).join(' / ') || t.customer.noContact}
                 </div>
               </div>
               <Button variant="ghost" onClick={() => edit(c)} style={{ padding: '5px 10px' }}>{t.common.edit}</Button>

@@ -1,23 +1,40 @@
 import type { WorkOrderReview } from './review';
+import { checkResults, flowOf, slotStage, type CheckResult } from './flows';
+import { kindOf, type WorkKind } from './workKind';
+import { slotLabel } from './slotText';
 
-export interface ViewerPhoto { slotKey: string | null; label: string; thumbUrl: string; displayUrl: string; hash?: string | null; capturedAt?: string | null }
-export interface ViewerContainer { containerNo: string; photos: ViewerPhoto[] }
-export interface ViewerManifest { route: string | null; customer: string | null; date: string | null; containers: ViewerContainer[] }
+export interface ViewerPhoto { slotKey: string | null; label: string; thumbUrl: string; displayUrl: string; hash?: string | null; capturedAt?: string | null; stage?: string }
+export interface ViewerContainer { containerNo: string; sealNo?: string | null; checks?: CheckResult[]; photos: ViewerPhoto[] }
+export interface ViewerManifest { route: string | null; customer: string | null; date: string | null; bookingNo?: string | null; vessel?: string | null; kind?: WorkKind; flowLabel?: string; referenceLabel?: string; carrierLabel?: string | null; cargo?: string | null; containers: ViewerContainer[] }
+
+export const cargoText = (o: { cargoName?: string | null; cargoQty?: number | null; cargoUnit?: string | null }): string | null =>
+  [o.cargoName, o.cargoQty != null ? `${o.cargoQty}${o.cargoUnit ? ` ${o.cargoUnit}` : ''}` : null].filter(Boolean).join(' / ') || null;
 
 export function buildViewerManifest(review: WorkOrderReview, urls: Record<string, string>): ViewerManifest {
+  const flow = flowOf(review.template);
+  const expected = review.containers.length === 1 ? review.order.cargoQty ?? null : null;
+  const order = (k: string | null) => { const i = flow.stages.findIndex((s) => s.key === slotStage(k ?? '')); return k === 'damage' ? 99 : i < 0 ? 98 : i; };
   return {
     route: review.template.route,
     customer: review.customer?.name ?? null,
     date: review.order.workDate ?? null,
+    bookingNo: review.order.bookingNo ?? null,
+    vessel: review.order.vessel ?? null,
+    kind: kindOf(review.template),
+    flowLabel: flow.label, referenceLabel: flow.reference, carrierLabel: flow.carrier,
+    cargo: cargoText(review.order),
     containers: review.containers.map((c) => ({
       containerNo: c.container.containerNo,
-      photos: c.photos.map((p) => ({
+      sealNo: c.container.sealNo,
+      checks: checkResults(flow, c.container.checks, expected),
+      photos: [...c.photos].sort((a, b) => order(a.slotKey) - order(b.slotKey)).map((p) => ({
         slotKey: p.slotKey,
-        label: review.template.requiredPhotos.find((s) => s.key === p.slotKey)?.label ?? (p.slotKey ?? ''),
+        label: slotLabel(p.slotKey, review.template.requiredPhotos.find((s) => s.key === p.slotKey)?.label ?? (p.slotKey ?? '')),
         thumbUrl: (p.thumbPath && urls[p.thumbPath]) || '',
         displayUrl: (p.displayPath && urls[p.displayPath]) || '',
         hash: p.fileHash ?? null,
         capturedAt: p.capturedAt ?? null,
+        stage: p.slotKey === 'damage' ? '損傷・追加の写真' : flow.stages.find((s) => s.key === slotStage(p.slotKey ?? ''))?.label,
       })),
     })),
   };
