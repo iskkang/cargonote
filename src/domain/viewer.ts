@@ -1,5 +1,6 @@
 import { FREE_SLOT, UNUSED_SLOT, type WorkOrderReview } from './review';
 import { checkResults, flowOf, slotStage, type CheckResult } from './flows';
+import { POD_SLOTS, POD_STAGE, isPod } from './pod';
 import { kindOf, type WorkKind } from './workKind';
 import { slotLabel } from './slotText';
 
@@ -15,7 +16,7 @@ const dayLabel = (iso: string) => { const d = new Date(iso); return `${d.getMont
 export function buildViewerManifest(review: WorkOrderReview, urls: Record<string, string>): ViewerManifest {
   const flow = flowOf(review.template);
   const expected = review.containers.length === 1 ? review.order.cargoQty ?? null : null;
-  const order = (k: string | null) => { const i = flow.stages.findIndex((s) => s.key === slotStage(k ?? '')); return k === 'damage' ? 99 : k === FREE_SLOT ? 97 : i < 0 ? 98 : i; };
+  const order = (k: string | null) => { const i = flow.stages.findIndex((s) => s.key === slotStage(k ?? '')); return k === 'damage' ? 99 : isPod(k) ? 98 + POD_SLOTS.indexOf(k!) / 10 : k === FREE_SLOT ? 97 : i < 0 ? 97.5 : i; };
   return {
     route: review.template.route,
     customer: review.customer?.name ?? null,
@@ -36,7 +37,7 @@ export function buildViewerManifest(review: WorkOrderReview, urls: Record<string
         displayUrl: (p.displayPath && urls[p.displayPath]) || '',
         hash: p.fileHash ?? null,
         capturedAt: p.capturedAt ?? null,
-        stage: p.slotKey === 'damage' ? '損傷・追加の写真' : p.slotKey === FREE_SLOT ? `作業写真${p.capturedAt ? ` ${dayLabel(p.capturedAt)}` : ''}` : flow.stages.find((s) => s.key === slotStage(p.slotKey ?? ''))?.label,
+        stage: p.slotKey === 'damage' ? '損傷・追加の写真' : isPod(p.slotKey) ? POD_STAGE : p.slotKey === FREE_SLOT ? `作業写真${p.capturedAt ? ` ${dayLabel(p.capturedAt)}` : ''}` : flow.stages.find((s) => s.key === slotStage(p.slotKey ?? ''))?.label,
       })),
     })),
   };

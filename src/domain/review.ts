@@ -1,3 +1,4 @@
+import { POD_SLOTS } from './pod';
 import type { Container, Customer, Photo, WorkOrder, WorkTypeTemplate } from './types';
 
 export interface ContainerReview { container: Container; photos: Photo[] }
@@ -10,7 +11,7 @@ export const DAMAGE_SLOT = 'damage';
 export const FREE_SLOT = 'free';
 /** 事務所がレポートに載せないと決めた写真。消さずに残し、あとから戻せる。 */
 export const UNUSED_SLOT = 'unused';
-const KEEP_ALL = [DAMAGE_SLOT, FREE_SLOT, UNUSED_SLOT];
+const KEEP_ALL = [DAMAGE_SLOT, FREE_SLOT, UNUSED_SLOT, ...POD_SLOTS];
 
 // One photo per required slot: the latest by capturedAt (ISO string → lexicographic = chronological).
 // Damage photos (slotKey === 'damage') are all kept. Photos with no slotKey, or soft-deleted, are dropped.

@@ -2,6 +2,7 @@ import { shortDate } from './cut';
 import type { Flow } from './flows';
 import type { ViewerManifest } from './viewer';
 import { FREE_SLOT } from './review';
+import { POD, isPod } from './pod';
 import { isPendingNo, type WorkKind } from './workKind';
 
 export interface RequestInput {
@@ -52,6 +53,18 @@ export function buildQuickRequest(i: RequestInput): string {
   ].filter((l, n, a) => !(l === '' && a[n - 1] === '')).join('\n');
 }
 
+/** 配送ドライバーへの依頼文。撮るものを2つだけ伝える。取引先名は書かない。 */
+export function buildDriverRequest(i: Omit<RequestInput, 'person' | 'company'>): string {
+  return [
+    '配送ご担当者様', '',
+    'お世話になっております。', '下記貨物の配達時に、写真の撮影をお願いいたします。', '',
+    ...facts({ ...i, company: '', person: null, vessel: null, cutDate: i.flow.group === 'export' ? null : i.cutDate }), '',
+    '下のリンクをスマートフォンで開き、次の2つを撮るだけです。', '1. 引き渡した荷物', '2. 受取サインの入った受領書', i.link, '',
+    '撮った写真は自動で届きます。アプリの登録やログイン、送信の操作は不要です。', '傷や数量違いを指摘されたときは、同じ画面からその箇所もお撮りください。', '',
+    'よろしくお願いいたします。', 'MTL Japan',
+  ].join('\n');
+}
+
 /** まだ写真がそろっていない相手への確認。 */
 export function buildReminder(i: RequestInput, missing: number): string {
   return [
@@ -73,13 +86,16 @@ export function buildReport(m: ViewerManifest, link: string): string {
   const nos = m.containers.map((c) => c.containerNo).filter((n) => !isPendingNo(n));
   const seals = m.containers.map((c) => c.sealNo).filter(Boolean);
   const days = new Map<string, string>();
-  for (const p of photos) if (p.stage && p.slotKey !== 'damage' && p.slotKey !== FREE_SLOT && p.capturedAt && (days.get(p.stage) ?? '9') > p.capturedAt) days.set(p.stage, p.capturedAt);
+  for (const p of photos) if (p.stage && p.slotKey !== 'damage' && p.slotKey !== FREE_SLOT && !isPod(p.slotKey) && p.capturedAt && (days.get(p.stage) ?? '9') > p.capturedAt) days.set(p.stage, p.capturedAt);
   const shotDays = [...new Set(photos.filter((p) => p.slotKey === FREE_SLOT && p.capturedAt).map((p) => p.capturedAt as string).sort().map(md))];
   const checks = m.containers.flatMap((c) => (c.checks ?? []).map((r) => ({ ...r, no: c.containerNo })));
   const ng = checks.filter((r) => r.ng);
   const damage = photos.filter((p) => p.slotKey === 'damage').length;
+  const pod = photos.filter((p) => isPod(p.slotKey));
+  const doc = pod.filter((p) => p.slotKey === POD.doc && p.capturedAt).map((p) => p.capturedAt as string).sort().pop();
+  const podNg = pod.filter((p) => p.slotKey === POD.ng).length;
   return [
-    '【作業写真レポート】', [m.flowLabel, m.customer].filter(Boolean).join(' / '), '',
+    pod.length && pod.length === photos.length ? '【配達の記録】' : '【作業写真レポート】', [m.flowLabel, m.customer].filter(Boolean).join(' / '), '',
     ...[
     nos.length ? `番号:${nos.slice(0, 5).join('、')}${nos.length > 5 ? ` ほか${nos.length - 5}件` : ''}` : '',
     seals.length ? `シール:${seals.slice(0, 5).join('、')}${seals.length > 5 ? ` ほか${seals.length - 5}件` : ''}` : '',
@@ -88,6 +104,8 @@ export function buildReport(m: ViewerManifest, link: string): string {
     m.cargo ? `貨物:${m.cargo}` : '',
     days.size ? `作業:${[...days].map(([s, d]) => `${s} ${md(d)}`).join('、')}` : '',
     shotDays.length ? `撮影日:${shotDays.join('、')}` : '',
+    doc ? `受領書:${md(doc)} サイン済みの写真あり` : '',
+    podNg ? `配達時の傷・数量違い:写真${podNg}枚` : '',
     `写真:${photos.length}枚${damage ? `(うち損傷・追加 ${damage}枚)` : ''}`,
     ng.length ? `検品:異常 ${ng.length}件` : checks.length ? '検品:異常なし' : '',
     ...ng.slice(0, 5).map((r) => `・${many ? `${r.no} ` : ''}${r.stage} ${r.label} ${r.value.replace('異常あり:', '')}`),

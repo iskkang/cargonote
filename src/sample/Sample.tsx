@@ -4,9 +4,10 @@ import { Brand } from '../ui/kit';
 import { SampleNote } from '../ui/SampleNote';
 import { ViewerGallery } from '../viewer/ViewerGallery';
 import { QuickCapture } from '../worker/QuickCapture';
+import { DriverCapture } from '../worker/DriverCapture';
 import { WorkerCapture } from '../worker/WorkerCapture';
 import { buildReport } from '../domain/requestText';
-import { sampleManifest, sampleWorkerClient, type SampleKind } from './sampleData';
+import { sampleDriverClient, sampleManifest, sampleWorkerClient, type SampleKind } from './sampleData';
 
 export function SampleHome() {
   const [text, setText] = useState('');
@@ -22,8 +23,10 @@ export function SampleHome() {
           <ul className="lp-samples">
             <li><Link to="/sample/report/export">受け取るレポート(輸出)</Link><span>入荷検品、保管、バンニング。外装の異常が1件ある例です。</span></li>
             <li><Link to="/sample/report/import">受け取るレポート(輸入)</Link><span>デバンニングから配送車への積込まで。個数が予定と違う例です。</span></li>
+            <li><Link to="/sample/report/delivery">受け取るレポート(配達)</Link><span>引き渡した荷物と、サイン済みの受領書です。</span></li>
             <li><Link to="/sample/quick">撮るだけの画面を試す</Link><span>開いて撮れば、そのまま事務所へ届きます。見本では送信されません。</span></li>
             <li><Link to="/sample/work">項目に沿って撮る画面を試す</Link><span>撮る箇所と検品項目を順に案内します。見本では送信されません。</span></li>
+            <li><Link to="/sample/driver">配送ドライバーの画面を試す</Link><span>荷物と受領書を撮るだけで、配達の記録が届きます。見本では送信されません。</span></li>
           </ul>
         </div></section>
         <section className="lp-sec"><div className="lp-in">
@@ -42,7 +45,7 @@ export function SampleHome() {
 
 export function SampleReport() {
   const { kind } = useParams();
-  const k: SampleKind = kind === 'import' ? 'import' : 'export';
+  const k: SampleKind = kind === 'import' || kind === 'delivery' ? kind : 'export';
   const client = useMemo(() => ({ bootstrap: () => sampleManifest(k) }), [k]);
   return <ViewerGallery client={client} sample />;
 }
@@ -50,6 +53,11 @@ export function SampleReport() {
 export function SampleWork() {
   const client = useMemo(() => sampleWorkerClient(), []);
   return <WorkerCapture client={client} sample />;
+}
+
+export function SampleDriver() {
+  const client = useMemo(() => sampleDriverClient(), []);
+  return <DriverCapture client={client} sample />;
 }
 
 export function SampleQuick() {

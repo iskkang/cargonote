@@ -30,6 +30,9 @@ const TEXT: Record<string, { label: string; instruction: string }> = {
   wh_stored: { label: '保管状態', instruction: '置き場と積み重ねが分かるように' },
   wh_out: { label: '出荷時の荷姿', instruction: 'ラップ・バンド掛けが分かるように' },
   wh_loaded: { label: 'トラック積込後', instruction: '荷台全体と固縛が見えるように' },
+  pod_cargo: { label: '引き渡した荷物', instruction: '届け先に置いた状態で全体が見えるように' },
+  pod_doc: { label: 'サイン済みの受領書', instruction: '書類全体とサインが読めるように' },
+  pod_ng: { label: '配達時の傷・数量違い', instruction: '指摘された箇所が分かるように' },
   damage: { label: '損傷', instruction: '損傷箇所が分かるように' },
 };
 

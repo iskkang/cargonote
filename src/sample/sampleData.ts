@@ -1,6 +1,7 @@
 import { createInMemoryAdminRepo, type AdminRepo, type NewWorkOrder } from '../admin/repo';
 import { FLOWS, STAGE_SHOTS, type Checks, type FlowKey, type StageKey } from '../domain/flows';
 import { buildViewerManifest, type ViewerManifest } from '../domain/viewer';
+import type { DriverClient } from '../worker/driverClient';
 import { createInMemoryWorkerClient, type WorkerClient } from '../worker/workerClient';
 
 /** 案内用の見本。すべて架空で、この画面の中だけにあり、データベースには触れない。 */
@@ -8,7 +9,7 @@ const day = (n: number, h = 10) => { const d = new Date(); d.setDate(d.getDate()
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 interface Case { flow: FlowKey; no: string; seal?: string; order: Partial<NewWorkOrder>; days: Partial<Record<StageKey, number>>; checks: Checks; damage?: boolean }
-const CASES: Record<'export' | 'import', Case> = {
+const CASES: Record<'export' | 'import' | 'delivery', Case> = {
   export: {
     flow: 'export_fcl', no: 'CSQU3054383', seal: 'SAMPLE01', days: { arrival: -6, storage: -6, van: -1 }, damage: true,
     order: { bookingNo: 'SAMPLE-BK-0021', vessel: 'SAMPLE STAR 012E', cargoName: '機械部品', cargoQty: 8, cargoUnit: 'PLT', cutDate: ymd(day(1)) },
@@ -25,6 +26,7 @@ const CASES: Record<'export' | 'import', Case> = {
       'storage.place': { v: 'A-3-2' }, 'truck.qty': { v: '238' }, 'truck.state': { v: 'ok' }, 'truck.no': { v: '見本 100 あ 00-00' }, 'truck.receiver': { v: '見本 太郎' },
     },
   },
+  delivery: { flow: 'delivery', no: 'SAMPLE-D-0044', days: { deliver: 0 }, checks: {}, order: { cargoName: '雑貨', cargoQty: 24, cargoUnit: 'CT' } },
 };
 
 async function register(repo: AdminRepo, c: Case, filled: boolean) {
@@ -46,6 +48,10 @@ export async function sampleManifest(kind: SampleKind): Promise<ViewerManifest> 
   const { id } = await register(repo, CASES[kind], true);
   return buildViewerManifest((await repo.getWorkOrderReview(id))!, {});
 }
+export const sampleDriverClient = (): DriverClient => ({
+  bootstrap: async () => ({ bookingNo: null, cargoName: '雑貨', cargoQty: 24, cargoUnit: 'CT', containers: [{ id: 'sample', no: 'SAMPLE-D-0044', cargo: 0, doc: 0 }] }),
+  insertPhoto: async () => {},
+});
 export function sampleWorkerClient(): WorkerClient {
   const repo = createInMemoryAdminRepo();
   const client = createInMemoryWorkerClient(repo);

@@ -1,12 +1,13 @@
+import { POD_STAGE } from './pod';
 import type { Container, Photo, RequiredPhotoSlot, WorkOrder, WorkTypeTemplate } from './types';
 
 /**
  * 倉庫を通る貨物の流れ。1つの作業(1リンク)が、入荷から出荷までの工程を順に持つ。
  * 工程ごとに「写真」と「検品項目」があり、日をまたいで別の人が続きを行える。
  */
-export type FlowKey = 'export_air' | 'export_fcl' | 'export_lcl' | 'import_fcl' | 'import_lcl' | 'storage' | 'vanning';
-export type FlowGroup = 'export' | 'import' | 'storage';
-export type StageKey = 'devan' | 'arrival' | 'storage' | 'van' | 'truck';
+export type FlowKey = 'export_air' | 'export_fcl' | 'export_lcl' | 'import_fcl' | 'import_lcl' | 'storage' | 'vanning' | 'delivery';
+export type FlowGroup = 'export' | 'import' | 'storage' | 'delivery';
+export type StageKey = 'devan' | 'arrival' | 'storage' | 'van' | 'truck' | 'deliver';
 
 export interface CheckItem { key: string; label: string; type: 'judge' | 'qty' | 'text'; hint?: string; /** 異常のときに選ぶ種類 */ kinds?: string[]; /** 空欄でも工程は完了になる */ optional?: boolean }
 export interface Stage { key: StageKey; label: string; checks: CheckItem[] }
@@ -47,9 +48,10 @@ export const FLOWS: Record<FlowKey, Flow> = {
   import_lcl: { key: 'import_lcl', label: '輸入・LCL、航空', group: 'import', stages: [arrival(), storage, truck('配送車へ積込')], deadline: '配送予定日', reference: 'B/L・AWB No.', carrier: '本船・便名' },
   storage: { key: 'storage', label: '保管のみ', group: 'storage', stages: [arrival(), storage, truck('出庫')], deadline: '出庫予定日', reference: '注文番号', carrier: null },
   vanning: { key: 'vanning', label: 'バンニングのみ', group: 'export', stages: [{ key: 'van', label: 'バンニング', checks: [] }], deadline: 'CY CUT', reference: 'Booking No.', carrier: '本船・次航' },
+  delivery: { key: 'delivery', label: '配送のみ', group: 'delivery', stages: [{ key: 'deliver', label: POD_STAGE, checks: [] }], deadline: '配送予定日', reference: '注文番号', carrier: null },
 };
 export const FLOW_ORDER = Object.keys(FLOWS) as FlowKey[];
-export const GROUP_LABEL: Record<FlowGroup, string> = { export: '輸出', import: '輸入', storage: '保管のみ' };
+export const GROUP_LABEL: Record<FlowGroup, string> = { export: '輸出', import: '輸入', storage: '保管のみ', delivery: '配送のみ' };
 
 export function flowOf(t: Pick<WorkTypeTemplate, 'anchorType' | 'rules'> | undefined): Flow {
   const k = t?.rules?.flow as FlowKey | undefined;
@@ -61,11 +63,13 @@ const SLOT_STAGE: Record<string, StageKey> = {
   dv_closed: 'devan', dv_seal: 'devan', dv_open: 'devan', dv_empty: 'devan',
   wh_arrival: 'arrival', wh_quantity: 'arrival', wh_label: 'arrival',
   wh_stored: 'storage', wh_out: 'truck', wh_loaded: 'truck',
+  pod_cargo: 'deliver', pod_doc: 'deliver', pod_ng: 'deliver',
 };
 export const slotStage = (key: string): StageKey => SLOT_STAGE[key] ?? 'van';
 export const STAGE_SHOTS: Record<StageKey, string[]> = {
   devan: ['dv_closed', 'dv_seal', 'dv_open', 'dv_empty'],
   arrival: ['wh_arrival', 'wh_quantity', 'wh_label'], storage: ['wh_stored'], truck: ['wh_out', 'wh_loaded'],
+  deliver: ['pod_cargo', 'pod_doc'],
   van: ['empty', 'half', 'full', 'shoring', 'one_door', 'sealed', 'seal', 'csc'],
 };
 export const slotsOf = (stage: Stage, slots: RequiredPhotoSlot[]) => slots.filter((s) => slotStage(s.key) === stage.key);

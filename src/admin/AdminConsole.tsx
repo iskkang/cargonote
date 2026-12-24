@@ -10,6 +10,7 @@ import { LoadCalculator } from './LoadCalculator';
 import type { LoadPlan } from './loadPlan';
 import type { FlowKey } from '../domain/flows';
 import { SampleShare } from './SampleShare';
+import { DeliveryList } from './DeliveryList';
 import { StockList } from './StockList';
 import { AdminSidebar, type AdminView } from './AdminSidebar';
 import { WorkOrderPreview, type WorkOrderPreviewData } from './WorkOrderPreview';
@@ -35,14 +36,14 @@ function AdminConsoleInner({ repo }: { repo: AdminRepo }) {
   }, []);
 
   const [newKind, setNewKind] = useState<FlowKey | undefined>();
-  function startNew() { setNewKind(view === 'import' ? 'import_fcl' : undefined); select('new'); }
+  function startNew() { setNewKind(view === 'import' ? 'import_fcl' : view === 'delivery' ? 'delivery' : undefined); select('new'); }
   function select(v: AdminView) { setView(v); setSelectedId(null); setReportId(null); setNavOpen(false); }
 
-  const isBoard = view === 'home' || view === 'export' || view === 'import' || view === 'stock';
+  const isBoard = view === 'home' || view === 'export' || view === 'import' || view === 'stock' || view === 'delivery';
   const inDetail = (isBoard && !!selectedId) || (view === 'reports' && !!reportId);
   const title = inDetail ? (isBoard ? t.titles.review : t.titles.report)
     : view === 'load' ? t.load.title
-    : t.titles[view as 'home' | 'new' | 'export' | 'import' | 'stock' | 'customers' | 'reports'];
+    : t.titles[view as 'home' | 'new' | 'export' | 'import' | 'stock' | 'delivery' | 'customers' | 'reports'];
   const sub = inDetail ? '' : view === 'load' ? t.load.sub : (t.subs[view as keyof typeof t.subs] ?? '');
   const showNew = isBoard && !inDetail;
 
@@ -82,6 +83,7 @@ function AdminConsoleInner({ repo }: { repo: AdminRepo }) {
           {isBoard && (selectedId
             ? <ReviewPanel workOrderId={selectedId} repo={repo} onBack={() => { setSelectedId(null); setRefreshKey((k) => k + 1); }} />
             : view === 'stock' ? <StockList repo={repo} onSelect={setSelectedId} />
+            : view === 'delivery' ? <DeliveryList repo={repo} onSelect={setSelectedId} />
             : <div style={{ marginTop: 4 }}><WorkOrderBoard key={`${view}-${refreshKey}`} repo={repo} onSelect={setSelectedId} onNew={startNew}
                 openOnly={view === 'home'} group={view === 'home' ? undefined : view} /></div>
           )}

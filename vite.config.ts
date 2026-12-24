@@ -10,6 +10,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 const SHARE: Record<string, { title: string; desc: string; index?: boolean }> = {
   'share-report': { title: '作業写真レポート', desc: '貨物の検品結果と作業写真です。ログインなしでご覧いただけます。' },
   'share-work': { title: '貨物の検品・写真撮影のお願い', desc: 'スマートフォンで開くと、確認する項目と撮影する箇所が表示されます。アプリもログインも不要です。' },
+  'share-driver': { title: '配達時の撮影のお願い', desc: '引き渡した荷物と、サイン済みの受領書を撮るだけです。アプリもログインも不要です。' },
   'share-sample': { title: 'ConCheck の見本', desc: '届くレポートと、作業する方の画面をお試しいただけます。', index: true },
 };
 const sharePages = (): Plugin => ({
