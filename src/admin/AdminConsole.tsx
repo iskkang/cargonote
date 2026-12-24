@@ -9,6 +9,7 @@ import { ReportsList } from './ReportsList';
 import { LoadCalculator } from './LoadCalculator';
 import type { LoadPlan } from './loadPlan';
 import type { FlowKey } from '../domain/flows';
+import { SampleShare } from './SampleShare';
 import { StockList } from './StockList';
 import { AdminSidebar, type AdminView } from './AdminSidebar';
 import { WorkOrderPreview, type WorkOrderPreviewData } from './WorkOrderPreview';
@@ -86,6 +87,8 @@ function AdminConsoleInner({ repo }: { repo: AdminRepo }) {
           )}
 
           {view === 'load' && <div style={{ marginTop: 4 }}><LoadCalculator onCreateJob={(p) => { setLoadPlan(p); setNewKind('vanning'); select('new'); }} /></div>}
+
+          {view === 'sample' && <SampleShare />}
 
           {view === 'customers' && <div style={{ marginTop: 4 }}><CustomerManager repo={repo} /></div>}
 

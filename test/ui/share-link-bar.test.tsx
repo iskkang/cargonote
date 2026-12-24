@@ -1,15 +1,31 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { vi } from 'vitest';
+import { gmailHref, isMobile, lineHref, mailHref } from '../../src/ui/share';
 import { ShareLinkBar } from '../../src/ui/ShareLinkBar';
 
-// 送信手段は日本の現場に合わせて LINE・メール・QR に絞っている。
-// Telegram・カカオトーク・WeChat は日本の倉庫で使われないため外した。
-test('LINE link carries the title and url in the message body', () => {
-  render(<ShareLinkBar url="https://x.test/c/TOK" title="撮影のお願い" />);
-  const href = screen.getByTestId('share-line').getAttribute('href') ?? '';
-  expect(href).toContain('line.me/R/msg/text/');
-  expect(decodeURIComponent(href)).toContain('https://x.test/c/TOK');
-  expect(decodeURIComponent(href)).toContain('撮影のお願い');
+const T = '【作業写真レポート】\n番号:A\nhttps://x.test/v/TOK\nMTL Japan';
+test('phone uses the LINE app scheme; PC uses the official web share, since the scheme does not open there', () => {
+  const m = new URL(lineHref(T, 'https://x.test/v/TOK', true));
+  expect(m.origin + m.pathname).toBe('https://line.me/R/share');
+  expect(m.searchParams.get('text')).toBe(T);
+  const p = new URL(lineHref(T, 'https://x.test/v/TOK', false));
+  expect(p.host).toBe('social-plugins.line.me');
+  expect(p.searchParams.get('url')).toBe('https://x.test/v/TOK');
+  expect(p.searchParams.get('text')).toBe('【作業写真レポート】\n番号:A\nMTL Japan');
+});
+
+test('a mail body too long for Windows is cut to subject and link, and full text goes to Gmail', () => {
+  const long = 'あ'.repeat(400);
+  expect(mailHref('a@x.test', '件名', 'short', 'https://x.test', false).short).toBe(false);
+  const r = mailHref('a@x.test', '件名', long, 'https://x.test', false);
+  expect(r.short).toBe(true); expect(decodeURIComponent(r.href)).toContain('https://x.test');
+  expect(mailHref('', '件名', long, 'https://x.test', true).short).toBe(false);
+  expect(new URL(gmailHref('a@x.test', '件名', long)).searchParams.get('body')).toBe(long);
+});
+
+test('device check treats iPad as a phone and Windows as a PC', () => {
+  expect(isMobile({ userAgent: 'Mozilla/5.0 (Macintosh)', maxTouchPoints: 5 })).toBe(true);
+  expect(isMobile({ userAgent: 'Mozilla/5.0 (Windows NT 10.0)', maxTouchPoints: 10 })).toBe(false);
 });
 
 test('mail link puts the url in the body', () => {

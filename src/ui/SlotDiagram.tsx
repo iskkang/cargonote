@@ -31,6 +31,7 @@ const FullLoad = () => <>{[0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => box(35 +
 const Pallet = ({ x = 36, y = 60, w = 48 }: { x?: number; y?: number; w?: number }) => <path d={`M${x} ${y}h${w}M${x} ${y + 6}h${w}M${x + 2} ${y}v6M${x + w / 2} ${y}v6M${x + w - 2} ${y}v6`} {...L} />;
 
 const ART: Record<string, ReactNode> = {
+  damage: <><path d="M38 26l24-12 24 12v24l-9 5-3 8-12 5-24-12z" {...L} fill="#fff" /><path d="M38 26l24 12 24-12M62 38v30" {...L} /><path d="M86 50l-9 5-3 8M78 46l-2 9M70 58l7-3" stroke={T} strokeWidth={2.6} fill="none" /><circle cx="77" cy="55" r="14" fill="none" stroke={T} strokeWidth={2} strokeDasharray="4 3" /></>,
   empty: <><Frame><Inside /></Frame><OpenL /><OpenR /></>,
   half: <><Frame><Inside />{[0, 1].flatMap((r) => [0, 1].map((c) => box(47 + c * 13, 33 + r * 13, 12, 12, `h${r}${c}`)))}</Frame><OpenL /><OpenR /></>,
   full: <><Frame><FullLoad /></Frame><OpenL /><OpenR /></>,
