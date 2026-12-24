@@ -35,7 +35,7 @@ const ja = {
     containerHint: '番号を1つ以上入力してください。', needPhotos: '必要な写真', unit: '枚',
     workDate: '作業日', assigneeName: '担当者名', assigneeContact: '担当者の連絡先', assigneeEmail: '担当者のメールアドレス', submit: '登録してリンクを発行',
     noCustomer: '先に取引先を登録してください。', manageCustomers: '取引先の管理へ',
-    successTitle: 'リンクを発行しました', successSub: '下の文面を直して、荷主や倉庫へ送ってください。',
+    successTitle: 'リンクを発行しました',
     containerNo: '番号', scan: '現場でスキャン', sendWorker: 'リンクだけを送る', oneMore: '続けて登録', toBoard: '作業一覧へ', issued: 'リンクを発行しました。',
   },
   customer: {
@@ -47,7 +47,7 @@ const ja = {
   reports: { empty: '発行されたレポートがありません', emptyHint: '写真を確認して「レポート発行」を押すと、ここに並びます。', col: { container: '番号', customer: '取引先', type: '作業種別' }, open: 'レポートを見る', done: '損傷なし', damage: '損傷' },
   preview: { head: '撮影する方に見える内容', type: '業務の流れ', customer: '依頼先', carrier: '提出先', needPhotos: '必要な写真', unit: '枚', hint: 'リンクを開くと、この内容と撮影する箇所の図が表示されます。' },
   review: {
-    back: '一覧へ戻る', reviewBack: '写真の確認へ戻る', summary: '写真のそろい具合', rate: 'そろいました', workerHead: '撮影リンク', reminderHead: '催促の文面', reminderSubject: '【再送】撮影のお願い', captured: '撮影完了', missing: '不足', damage: '損傷', unit: '枚',
+    back: '一覧へ戻る', reviewBack: '写真の確認へ戻る', summary: '写真のそろい具合', rate: 'そろいました', reminderHead: '催促の文面', reminderSubject: '【再送】撮影のお願い', captured: '撮影完了', missing: '不足', damage: '損傷', unit: '枚',
     publish: 'レポート発行', publishing: '発行中…', viewReport: '発行したレポートを見る', published: 'レポートを発行しました', pdf: 'PDF ダウンロード',
     kicker: '作業写真レポート', verified: '確認済み', verifiedSub: 'MTL Japan', rateT: '完了率', photos: '写真', damageT: '損傷', seal: 'シール番号',
     publishedBy: '発行', locked: '発行時点の写真で固定', shareViewer: 'お客様・代理店へ送る',

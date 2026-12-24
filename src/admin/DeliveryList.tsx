@@ -18,7 +18,7 @@ export function DeliveryList({ repo, onSelect }: { repo: AdminRepo; onSelect: (i
   useEffect(() => { load(); const id = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000); return () => clearInterval(id); }, [repo]);
   if (failed && !rows) return <EmptyState title={t.review.loadErr} action={<Button onClick={load}>{t.review.retry}</Button>} />;
   if (!rows) return <Skeleton height={120} />;
-  if (!rows.length) return <EmptyState title="配達の依頼はまだありません" hint="作業を開いて「ドライバーにリンクを送る」を押すか、作業の登録で「配送のみ」を選んでください。" />;
+  if (!rows.length) return <EmptyState title="配達の依頼はまだありません" hint="作業を開いて「ドライバーへ送る」を押すか、作業の登録で「配送のみ」を選んでください。" />;
   const sorted = [...rows].sort((a, b) => Number(a.pod.complete) - Number(b.pod.complete) || (a.pod.complete ? (b.pod.at ?? '').localeCompare(a.pod.at ?? '') : (a.order.cutDate ?? '9').localeCompare(b.order.cutDate ?? '9')));
   const wait = rows.filter((r) => !r.pod.complete).length;
   return (

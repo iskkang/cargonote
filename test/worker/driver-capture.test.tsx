@@ -72,7 +72,7 @@ test('driver link still works after the report is issued, and the office can ref
 test('office sends the driver link from the job, always the same one', async () => {
   const { repo, order, token } = await job();
   panel(repo, order.id);
-  fireEvent.click(await screen.findByRole('button', { name: 'ドライバーにリンクを送る' }));
+  fireEvent.click(await screen.findByRole('button', { name: /^ドライバーへ送る/ }));
   expect((await screen.findByTestId('driver-link')).textContent).toContain(`/d/${token}`);
 });
 

@@ -4,6 +4,7 @@ import { buildQuickRequest, buildRequest } from '../domain/requestText';
 import { FLOWS, FLOW_ORDER, GROUP_LABEL, flowOf, type FlowGroup, type FlowKey } from '../domain/flows';
 import { cargoText } from '../domain/viewer';
 import { kindOf, pendingNos, type WorkKind } from '../domain/workKind';
+import { SendTo, type Receiver } from '../ui/SendTo';
 import { RequestChoice } from '../ui/RequestChoice';
 import { DriverRequest } from './DriverRequest';
 import type { RequestInput } from '../domain/requestText';
@@ -33,6 +34,7 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
   const [assigneeContact, setAssigneeContact] = useState('');
   const [assigneeEmail, setAssigneeEmail] = useState('');
   const [created, setCreated] = useState<{ containerNo: string; customer: string; route: string | null; requiredCount: number; link: string; request: string; quickLink: string; quickRequest: string; email: string; orderId: string; info: Omit<RequestInput, 'link'> } | null>(null);
+  const [to, setTo] = useState<Receiver>('worker');
   const [cargoName, setCargoName] = useState('');
   const [cargoQty, setCargoQty] = useState('');
   const [cargoUnit, setCargoUnit] = useState('');
@@ -101,7 +103,7 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
   const selectedTpl = templates.find((tp) => tp.id === templateId);
   const requiredSlots = selectedTpl ? selectedTpl.requiredPhotos.filter((s) => s.required) : [];
 
-  function reset() { setCreated(null); setContainerNo(''); prefill(customers.find((x) => x.id === customerId)); setWorkDate(''); setBookingNo(''); setVessel(''); setCutDate(''); setUndecided(false); setCount(1); setCargoName(''); setCargoQty(''); setCargoUnit(''); }
+  function reset() { setCreated(null); setTo('worker'); setContainerNo(''); prefill(customers.find((x) => x.id === customerId)); setWorkDate(''); setBookingNo(''); setVessel(''); setCutDate(''); setUndecided(false); setCount(1); setCargoName(''); setCargoQty(''); setCargoUnit(''); }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -135,9 +137,10 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
     return (
       <div>
         <strong style={{ fontSize: 17 }}>{t.create.successTitle}</strong>
-        <div style={{ fontSize: 14, color: C.text, margin: '4px 0 18px' }}>{created.customer} / {created.containerNo}。{created.info.flow.key === 'delivery' ? '下の文面を直して、配送ドライバーへ送ってください。' : t.create.successSub}</div>
+        <div style={{ fontSize: 14, color: C.text, margin: '4px 0 18px' }}>{created.customer} / {created.containerNo}。{created.info.flow.key === 'delivery' ? '下の文面を直して、配送ドライバーへ送ってください。' : '送る相手を選び、文面を直して送ってください。'}</div>
         <div style={crd.miniLabel}>{t.create.requestHead}</div>
-        {created.info.flow.key === 'delivery' ? <DriverRequest repo={repo} orderId={created.orderId} info={created.info} />
+        {created.info.flow.key !== 'delivery' && <div style={{ marginBottom: 14 }}><SendTo value={to} onChange={setTo} /></div>}
+        {created.info.flow.key === 'delivery' || to === 'driver' ? <DriverRequest repo={repo} orderId={created.orderId} info={created.info} />
           : <RequestChoice quick={{ text: created.quickRequest, url: created.quickLink }} guided={{ text: created.request, url: created.link }} subject={`${t.create.requestSubject}${created.containerNo}`} email={created.email} testId="worker-link" />}
         <div style={{ display: 'flex', gap: 8, marginTop: 18, justifyContent: 'flex-end' }}>
           <Button variant="ghost" onClick={reset}>{t.create.oneMore}</Button>

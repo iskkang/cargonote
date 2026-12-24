@@ -17,6 +17,7 @@ import type { ViewerManifest } from '../domain/viewer';
 import { DriverRequest } from './DriverRequest';
 import { PodPhotos } from './PodPhotos';
 import { FreePhotos } from './FreePhotos';
+import { SendTo } from '../ui/SendTo';
 import { RequestChoice } from '../ui/RequestChoice';
 import { RequestMessage } from '../ui/RequestMessage';
 import { buildQuickRequest, buildReminder, buildReport, buildRequest } from '../domain/requestText';
@@ -362,28 +363,26 @@ export function ReviewPanel({
           <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
             <div style={{ fontWeight: 700, fontSize: 14 }}>配達の受領確認</div>
             <div style={{ fontSize: 13, color: C.text, marginTop: 4 }}>{pod.complete ? `受領済み${pod.at ? `(${takenAt(pod.at)})` : ''}` : pod.doc || pod.cargo ? `荷物 ${pod.cargo}枚、受領書 ${pod.doc}枚` : '荷物とサイン済みの受領書を、ドライバーに撮ってもらえます。'}</div>
-            <Button variant="ghost" onClick={() => { setDriver((v) => !v); setSend(false); setRemind(false); }} style={{ width: '100%', marginTop: 10 }}>ドライバーにリンクを送る</Button>
           </div>
-          {workerLink && !publishedToken && flow.key !== 'delivery' && (
-            <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>{t.review.workerHead}</div>
-              <Button variant="ghost" onClick={() => { setSend((v) => !v); setRemind(false); setDriver(false); }} style={{ width: '100%', marginTop: 10 }}>撮影リンクを送る</Button>
-              {missing > 0 && !quick && <Button variant="ghost" onClick={() => { setRemind((v) => !v); setSend(false); }} style={{ width: '100%', marginTop: 12 }}>{t.review.reminderHead}</Button>}
-            </div>
-          )}
+          <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
+            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>リンクを送る</div>
+            <SendTo value={send ? 'worker' : driver ? 'driver' : null} only={!workerLink || publishedToken || flow.key === 'delivery' ? 'driver' : undefined}
+              onChange={(r) => { setSend(r === 'worker' && !send); setDriver(r === 'driver' && !driver); setRemind(false); }} />
+            {workerLink && !publishedToken && flow.key !== 'delivery' && missing > 0 && !quick && <Button variant="ghost" onClick={() => { setRemind((v) => !v); setSend(false); setDriver(false); }} style={{ width: '100%', marginTop: 8 }}>{t.review.reminderHead}</Button>}
+          </div>
         </Card>
       </div>
 
       {driver && (
         <Card style={{ marginTop: 18 }}>
-          <div style={{ fontWeight: 700, marginBottom: 10 }}>ドライバーにリンクを送る</div>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>ドライバーへ送る</div>
           <DriverRequest repo={repo} orderId={workOrderId} info={req0} />
         </Card>
       )}
 
       {send && workerLink && !publishedToken && (
         <Card style={{ marginTop: 18 }}>
-          <div style={{ fontWeight: 700, marginBottom: 10 }}>撮影リンクを送る</div>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>作業者へ送る</div>
           <RequestChoice quick={{ text: buildQuickRequest({ ...req0, link: quickLink! }), url: quickLink! }} guided={{ text: buildRequest({ ...req0, link: workerLink }), url: workerLink }} subject={`撮影のお願い ${firstContainer?.containerNo ?? ''}`} email={o.assigneeEmail} testId="worker-link" />
         </Card>
       )}

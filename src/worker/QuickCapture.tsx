@@ -98,10 +98,7 @@ export function QuickCapture({ client = getWorkerClient(), sample }: { client?: 
           ))}
         </ul>
       )}
-      <p style={sx.foot}>
-        {sample ? <Link to="/sample/work" style={{ color: C.teal }}>項目に沿って撮る画面を見る</Link>
-          : <Link to={`/c/${token}`} style={{ color: C.teal }}>撮る箇所の見本を見ながら撮る</Link>}
-      </p>
+      {sample && <p style={sx.foot}><Link to="/sample/work" style={{ color: C.teal }}>項目に沿って撮る画面を見る</Link></p>}
     </PageShell>
   );
 }
