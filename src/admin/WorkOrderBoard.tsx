@@ -53,12 +53,13 @@ export function WorkOrderBoard({ repo, onSelect, group, openOnly, onNew }: {
   useEffect(() => { const id = setInterval(() => { if (document.visibilityState === 'visible') reload(); }, 60000); return () => clearInterval(id); }, [repo]);
 
   async function remove(s: WorkOrderSummary) {
-    const ok = await confirm({
-      title: t.board.delTitle, message: s.order.status === 'published' ? t.board.delPublished : t.board.delMsg,
-      confirmLabel: t.common.delete, danger: true,
-    });
-    if (!ok) return;
-    await repo.deleteWorkOrder(s.order.id);
+    if (s.issued) { toast(t.board.delSent, 'negative'); return; }
+    if (!(await confirm({ title: t.board.delTitle, message: t.board.delMsg, confirmLabel: t.common.delete, danger: true }))) return;
+    try { await repo.deleteWorkOrder(s.order.id); } catch (e) {
+      toast(/sent job/.test(String(e)) ? t.board.delSent : t.board.delFailed, 'negative');
+      reload();
+      return;
+    }
     reload();
     toast(t.board.deleted, 'positive');
   }
@@ -123,7 +124,7 @@ export function WorkOrderBoard({ repo, onSelect, group, openOnly, onNew }: {
   const actions = (s: WorkOrderSummary) => (
     <span style={{ display: 'inline-flex', gap: 4 }}>
       <Button variant="ghost" onClick={() => startEdit(s)} style={sx.small}>{t.common.edit}</Button>
-      <Button variant="ghost" onClick={() => remove(s)} style={sx.small}>{t.common.delete}</Button>
+      <Button variant="ghost" onClick={() => remove(s)} style={s.issued ? { ...sx.small, color: C.muted } : sx.small}>{t.common.delete}</Button>
     </span>
   );
 

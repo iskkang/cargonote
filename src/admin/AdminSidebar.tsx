@@ -2,9 +2,9 @@ import { Brand, Button } from '../ui/kit';
 import { C, FONT } from '../ui/tokens';
 import { useT } from './i18n';
 
-export type AdminView = 'home' | 'new' | 'export' | 'import' | 'stock' | 'delivery' | 'load' | 'customers' | 'reports' | 'sample';
+export type AdminView = 'home' | 'new' | 'export' | 'import' | 'stock' | 'delivery' | 'load' | 'customers' | 'reports' | 'sample' | 'deleted';
 
-const GROUPS: AdminView[][] = [['home', 'export', 'import', 'stock', 'delivery', 'reports'], ['customers', 'load', 'sample']];
+const GROUPS: AdminView[][] = [['home', 'export', 'import', 'stock', 'delivery', 'reports'], ['customers', 'load', 'sample', 'deleted']];
 
 export function AdminSidebar({
   view, onSelect, email, company, onSignOut, open, onClose,

@@ -1,4 +1,4 @@
-import type { AdminRepo, NewPhoto, NewWorkOrder } from './repo';
+import { deletedNo, type AdminRepo, type NewPhoto, type NewWorkOrder } from './repo';
 import type { DbPort } from './db';
 import { parseTemplate, type RawTemplateRow } from '../domain/template';
 import { rowToContainer, rowToCustomer, rowToPhoto, rowToWorkOrder } from './supabaseMappers';
@@ -71,6 +71,7 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       const containers = contRows.map(rowToContainer);
       const photos = photoRows.map(rowToPhoto);
       const driven = new Set(linkRows.filter((l) => l.kind === 'driver').map((l) => String(l.work_order_id)));
+      const issued = new Set(linkRows.filter((l) => l.kind === 'viewer').map((l) => String(l.work_order_id)));
       return orders.map((o) => {
         const tpl = templates.find((t) => t.id === o.templateId);
         const reqKeys = new Set(tpl ? tpl.requiredPhotos.filter((s) => s.required).map((s) => s.key) : []);
@@ -81,7 +82,7 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
         const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => `${p.containerId}:${p.slotKey}`));
         const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT || p.slotKey === POD.ng).length;
         const containerNo = conts.length ? conts[0].containerNo + (conts.length > 1 ? ` ほか${conts.length - 1}件` : '') : '—';
-        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, conts, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length, pod: podSummary(conts, mine), driverLink: driven.has(o.id) };
+        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, conts, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length, pod: podSummary(conts, mine), driverLink: driven.has(o.id), issued: issued.has(o.id) };
       });
     },
     async createWorkOrder(input: NewWorkOrder) {
@@ -175,6 +176,12 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       return (await db.select('audit_logs', { col: 'work_order_id', val: id })).map((r) => ({
         at: String(r.created_at), actor: String(r.actor ?? ''), what: String(r.entity_type), action: String(r.action), detail: (r.detail ?? {}) as Record<string, unknown>,
       }));
+    },
+    async listDeleted() {
+      return (await db.select('audit_logs', { col: 'action', val: 'delete' })).filter((r) => r.entity_type === 'work_orders').map((r) => {
+        const d = (r.detail ?? {}) as { booking_no?: string | null; customer?: string | null; containers?: string[]; photos?: unknown[] };
+        return { at: String(r.created_at), actor: String(r.actor ?? ''), no: deletedNo(d.booking_no, d.containers ?? []), customer: d.customer ?? '', photos: d.photos?.length ?? 0 };
+      });
     },
     async getWorkOrderReview(id: string) {
       const [orderRow] = await db.select('work_orders', { col: 'id', val: id });

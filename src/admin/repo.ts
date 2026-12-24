@@ -1,6 +1,6 @@
 import type { Container, Customer, Photo, WorkOrder, WorkTypeTemplate } from '../domain/types';
 import { FLOWS, STAGE_SHOTS, progressOf, flowOf, type Checks, type Flow, type Progress } from '../domain/flows';
-import { kindOf, type WorkKind } from '../domain/workKind';
+import { isPendingNo, kindOf, type WorkKind } from '../domain/workKind';
 import { randomToken } from './token';
 import type { WorkOrderReview } from '../domain/review';
 import { podSummary, POD, type PodSummary } from '../domain/pod';
@@ -30,10 +30,15 @@ export interface WorkOrderSummary {
   order: WorkOrder; customerName: string; route: string | null; kind: WorkKind; flow: Flow; progress: Progress;
   containerNo: string; requiredCount: number; capturedCount: number; damageCount: number; freeCount: number;
   pod: PodSummary; driverLink: boolean;
+  /** レポートを一度でも送った作業。発行を取り消しても、削除はできない。 */
+  issued: boolean;
 }
 /** DB が自動で残した変更の記録。actor はメールアドレス、現場のリンクからなら link。 */
 export interface HistoryItem { at: string; actor: string; what: string; action: string; detail: Record<string, unknown> }
+/** 削除した作業の控え。 */
+export interface DeletedJob { at: string; actor: string; no: string; customer: string; photos: number }
 export interface AdminRepo {
+  listDeleted(): Promise<DeletedJob[]>;
   listHistory(orderId: string): Promise<HistoryItem[]>;
   /** ログイン中の会社名。どの会社にも所属していなければ null、分からないとき(見本や通信エラー)は undefined。 */
   getCompanyName(): Promise<string | null | undefined>;
@@ -64,6 +69,12 @@ export interface AdminRepo {
   revokePublication(id: string): Promise<void>;
   getViewerToken(id: string): Promise<string | null>;
   getViewerManifest(token: string): Promise<ViewerManifest | null>;
+}
+
+/** 削除した作業の呼び名。貨物の番号が未定なら、予約番号や管理番号を使う。 */
+export function deletedNo(bookingNo: string | null | undefined, nos: string[]): string {
+  const known = nos.filter((n) => !isPendingNo(n));
+  return known.join('、') || bookingNo || '番号なし';
 }
 
 function tpl(id: string, route: string, carrier: string, minCount: number): WorkTypeTemplate {
@@ -107,9 +118,11 @@ export function createInMemoryAdminRepo(): AdminRepo {
   const viewerTokens = new Map<string, string>();
   const driverTokens = new Map<string, string>();
   const revokedTokens = new Set<string>();
+  const deleted: DeletedJob[] = [];
   const publications: { workOrderId: string; viewerToken: string; manifest: ViewerManifest }[] = [];
   return {
     async listHistory() { return []; },
+    async listDeleted() { return [...deleted]; },
     async getCompanyName() { return undefined; },
     async listCustomers() { return [...customers]; },
     async createCustomer(input) {
@@ -141,7 +154,7 @@ export function createInMemoryAdminRepo(): AdminRepo {
         const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => `${p.containerId}:${p.slotKey}`));
         const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT || p.slotKey === POD.ng).length;
         const containerNo = cs.length ? cs[0].containerNo + (cs.length > 1 ? ` ほか${cs.length - 1}件` : '') : '—';
-        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, cs, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length, pod: podSummary(cs, mine), driverLink: [...driverTokens.values()].includes(o.id) };
+        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, cs, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length, pod: podSummary(cs, mine), driverLink: [...driverTokens.values()].includes(o.id), issued: viewerTokens.has(o.id) };
       });
     },
     async getByWorkerToken(token) {
@@ -182,9 +195,14 @@ export function createInMemoryAdminRepo(): AdminRepo {
       return order;
     },
     async deleteWorkOrder(id) {
+      if (viewerTokens.has(id)) throw new Error('sent job is locked');
       const oi = orders.findIndex((o) => o.id === id);
-      if (oi >= 0) orders.splice(oi, 1);
-      const containerIds = containers.filter((c) => c.workOrderId === id).map((c) => c.id);
+      const nos = containers.filter((c) => c.workOrderId === id);
+      const containerIds = nos.map((c) => c.id);
+      if (oi >= 0) {
+        const [o] = orders.splice(oi, 1);
+        deleted.push({ at: new Date().toISOString(), actor: 'system', no: deletedNo(o.bookingNo, nos.map((c) => c.containerNo)), customer: customers.find((c) => c.id === o.customerId)?.name ?? '', photos: photos.filter((p) => containerIds.includes(p.containerId)).length });
+      }
       for (let i = containers.length - 1; i >= 0; i--) if (containers[i].workOrderId === id) containers.splice(i, 1);
       for (let i = photos.length - 1; i >= 0; i--) if (containerIds.includes(photos[i].containerId)) photos.splice(i, 1);
       for (const [tok, woId] of [...tokens]) if (woId === id) tokens.delete(tok);
