@@ -19,6 +19,8 @@ export type StatusTone = 'neutral' | 'caution' | 'positive' | 'negative';
 export function boardStatus(s: WorkOrderSummary): { label: StatusKey; tone: StatusTone } {
   if (s.order.status === 'published') return { label: 'done', tone: 'neutral' };
   if (!s.progress.current) return { label: 'review', tone: 'positive' };
+  // 「撮るだけ」の写真が届いている作業は、事務所の確認を待っている。
+  if (s.freeCount > 0) return { label: 'review', tone: 'positive' };
   if (s.capturedCount > 0 || s.progress.stages.some((x) => x.started)) return { label: 'shooting', tone: 'neutral' };
   return { label: 'waiting', tone: 'caution' };
 }
@@ -47,6 +49,8 @@ export function WorkOrderBoard({ repo, onSelect, group, openOnly, onNew }: {
     repo.listWorkOrderSummaries().then((r) => { setAll(r); setFailed(false); }).catch(() => setFailed(true)).finally(() => setLoading(false));
   }
   useEffect(() => { setLoading(true); reload(); }, [repo]);
+  // 現場から届いた写真を、開いたままの一覧にも反映する。
+  useEffect(() => { const id = setInterval(() => { if (document.visibilityState === 'visible') reload(); }, 60000); return () => clearInterval(id); }, [repo]);
 
   async function remove(s: WorkOrderSummary) {
     const ok = await confirm({
@@ -113,6 +117,7 @@ export function WorkOrderBoard({ repo, onSelect, group, openOnly, onNew }: {
     const urgent = isUrgent(d) && ['waiting', 'shooting'].includes(boardStatus(s).label);
     return { urgent, el: <><b>{shortDate(d)}</b>{s.order.status !== 'published' && <div className="wb-sub" style={urgent ? { color: C.negative, fontWeight: 700 } : undefined}>{cutText(d)}</div>}<div className="wb-sub">{s.flow.deadline}</div></> };
   };
+  const shots = (s: WorkOrderSummary) => (s.freeCount ? `作業写真 ${s.freeCount}枚${s.capturedCount ? `、箇所別 ${s.capturedCount}枚` : ''}` : `写真 ${s.capturedCount}/${s.requiredCount}`);
   const name = (s: WorkOrderSummary) => (isPendingNo(s.containerNo) && s.order.bookingNo ? s.order.bookingNo : s.containerNo);
   const ship = (s: WorkOrderSummary) => [s.order.vessel, name(s) === s.order.bookingNo ? null : s.order.bookingNo].filter(Boolean) as string[];
   const actions = (s: WorkOrderSummary) => (
@@ -150,7 +155,7 @@ export function WorkOrderBoard({ repo, onSelect, group, openOnly, onNew }: {
                     <td><button type="button" className="wb-open" onClick={() => onSelect?.(s.order.id)}>{name(s)}</button><div className="wb-sub">{s.flow.key === 'vanning' && s.route ? `${s.flow.label}(${s.route})` : s.flow.label}</div></td>
                     <td>{s.customerName}{s.order.assigneeName && <div className="wb-sub">{s.order.assigneeName}</div>}</td>
                     <td>{cargoText(s.order) ?? (ship(s).length ? null : <span style={{ color: C.muted }}>—</span>)}{ship(s).map((x) => <div key={x} className="wb-sub">{x}</div>)}</td>
-                    <td><StageStrip progress={s.progress} /><div className="wb-sub">写真 {s.capturedCount}/{s.requiredCount}</div></td>
+                    <td><StageStrip progress={s.progress} /><div className="wb-sub">{shots(s)}</div></td>
                     <td>{status(s)}</td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{actions(s)}</td>
                   </tr>
@@ -172,7 +177,7 @@ export function WorkOrderBoard({ repo, onSelect, group, openOnly, onNew }: {
                   <div className="wb-sub">{[s.flow.label, s.customerName, cargoText(s.order)].filter(Boolean).join(' / ')}</div>
                   <div style={{ marginTop: 8 }}><StageStrip progress={s.progress} /></div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 10, fontSize: 13 }}>
-                    <span>{s.order.cutDate ? <>{s.flow.deadline} {shortDate(s.order.cutDate)} <span style={{ color: cut(s).urgent ? C.negative : C.text }}>{cutText(s.order.cutDate)}</span><br /></> : null}写真 {s.capturedCount}/{s.requiredCount}</span>
+                    <span>{s.order.cutDate ? <>{s.flow.deadline} {shortDate(s.order.cutDate)} <span style={{ color: cut(s).urgent ? C.negative : C.text }}>{cutText(s.order.cutDate)}</span><br /></> : null}{shots(s)}</span>
                     {actions(s)}
                   </div>
                 </div>

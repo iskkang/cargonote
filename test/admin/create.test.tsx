@@ -9,7 +9,9 @@ test('creates a work order and shows a worker capture link', async () => {
   fireEvent.change(screen.getByLabelText(/担当者名/), { target: { value: '高橋' } });
   fireEvent.click(screen.getByRole('button', { name: /リンクを発行/ }));
   const link = await screen.findByTestId('worker-link');
-  expect(link.textContent).toMatch(/\/c\/[A-Za-z0-9]+/);
+  expect(link.textContent).toMatch(/\/p\/[A-Za-z0-9]+/);
+  fireEvent.click(screen.getByRole('button', { name: /項目に沿って撮る/ }));
+  expect(screen.getByTestId('worker-link').textContent).toMatch(/\/c\/[A-Za-z0-9]+/);
 });
 
 test('disables the issue button until a container number is entered', async () => {

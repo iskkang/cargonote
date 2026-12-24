@@ -4,8 +4,9 @@ import { AdminConsole } from './admin/AdminConsole';
 import { AuthGate } from './auth/AuthGate';
 import { Placeholder } from './admin/Placeholder';
 import { WorkerCapture } from './worker/WorkerCapture';
+import { QuickCapture } from './worker/QuickCapture';
 import { ViewerGallery } from './viewer/ViewerGallery';
-import { SampleHome, SampleReport, SampleWork } from './sample/Sample';
+import { SampleHome, SampleQuick, SampleReport, SampleWork } from './sample/Sample';
 import { Landing } from './landing/Landing';
 
 export function AppRoutes() {
@@ -15,9 +16,11 @@ export function AppRoutes() {
       <Route path="/admin" element={<AuthGate><AdminConsole /></AuthGate>} />
       <Route path="/spike" element={<App />} />
       <Route path="/c/:token" element={<WorkerCapture />} />
+      <Route path="/p/:token" element={<QuickCapture />} />
       <Route path="/v/:token" element={<ViewerGallery />} />
       <Route path="/sample" element={<SampleHome />} />
       <Route path="/sample/report/:kind" element={<SampleReport />} />
+      <Route path="/sample/quick" element={<SampleQuick />} />
       <Route path="/sample/work" element={<SampleWork />} />
       <Route path="*" element={<Placeholder title="ページが見つかりません" />} />
     </Routes>

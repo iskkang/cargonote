@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { iso6346Valid } from '../domain/iso6346';
-import { buildRequest } from '../domain/requestText';
+import { buildQuickRequest, buildRequest } from '../domain/requestText';
 import { FLOWS, FLOW_ORDER, GROUP_LABEL, flowOf, type FlowGroup, type FlowKey } from '../domain/flows';
 import { cargoText } from '../domain/viewer';
 import { kindOf, pendingNos, type WorkKind } from '../domain/workKind';
-import { RequestMessage } from '../ui/RequestMessage';
+import { RequestChoice } from '../ui/RequestChoice';
 import type { AdminRepo } from './repo';
 import type { LoadPlan } from './loadPlan';
 import type { Customer, WorkTypeTemplate } from '../domain/types';
@@ -30,7 +30,7 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
   const [assigneeName, setAssigneeName] = useState('');
   const [assigneeContact, setAssigneeContact] = useState('');
   const [assigneeEmail, setAssigneeEmail] = useState('');
-  const [created, setCreated] = useState<{ containerNo: string; customer: string; route: string | null; requiredCount: number; link: string; request: string; email: string } | null>(null);
+  const [created, setCreated] = useState<{ containerNo: string; customer: string; route: string | null; requiredCount: number; link: string; request: string; quickLink: string; quickRequest: string; email: string } | null>(null);
   const [cargoName, setCargoName] = useState('');
   const [cargoQty, setCargoQty] = useState('');
   const [cargoUnit, setCargoUnit] = useState('');
@@ -115,13 +115,15 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
     const link = `${location.origin}/c/${workerToken}`;
     const customer = customers.find((c) => c.id === customerId)?.name ?? '';
     const tpl = templates.find((tp) => tp.id === templateId);
+    const quickLink = `${location.origin}/p/${workerToken}`;
+    const req = { company: customer, person: assigneeName || null, kind, flow: flowOf(current), cargo: cargoText(cargo), nos: containerNos, requiredCount: requiredSlots.length || (tpl?.minCount ?? 0), ...ship, warning: tpl?.warningText ?? null };
     setCreated({
       containerNo: containerNos[0] + (containerNos.length > 1 ? ` ほか${containerNos.length - 1}件` : ''),
       customer,
       route: tpl?.route ?? null,
       requiredCount: tpl ? (tpl.requiredPhotos.filter((s) => s.required).length || tpl.minCount) : 0,
       link, email: assigneeEmail,
-      request: buildRequest({ company: customer, person: assigneeName || null, kind, flow: flowOf(current), cargo: cargoText(cargo), nos: containerNos, requiredCount: requiredSlots.length || (tpl?.minCount ?? 0), ...ship, warning: tpl?.warningText ?? null, link }),
+      request: buildRequest({ ...req, link }), quickLink, quickRequest: buildQuickRequest({ ...req, link: quickLink }),
     });
     onCreated?.();
     toast(t.create.issued, 'positive');
@@ -133,7 +135,7 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
         <strong style={{ fontSize: 17 }}>{t.create.successTitle}</strong>
         <div style={{ fontSize: 14, color: C.text, margin: '4px 0 18px' }}>{created.customer} / {created.containerNo}。{t.create.successSub}</div>
         <div style={crd.miniLabel}>{t.create.requestHead}</div>
-        <RequestMessage text={created.request} subject={`${t.create.requestSubject}${created.containerNo}`} email={created.email} url={created.link} testId="worker-link" />
+        <RequestChoice quick={{ text: created.quickRequest, url: created.quickLink }} guided={{ text: created.request, url: created.link }} subject={`${t.create.requestSubject}${created.containerNo}`} email={created.email} testId="worker-link" />
         <div style={{ display: 'flex', gap: 8, marginTop: 18, justifyContent: 'flex-end' }}>
           <Button variant="ghost" onClick={reset}>{t.create.oneMore}</Button>
           {onDone && <Button onClick={onDone}>{t.create.toBoard}</Button>}

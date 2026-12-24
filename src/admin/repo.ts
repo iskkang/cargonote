@@ -3,7 +3,7 @@ import { FLOWS, STAGE_SHOTS, progressOf, flowOf, type Checks, type Flow, type Pr
 import { kindOf, type WorkKind } from '../domain/workKind';
 import { randomToken } from './token';
 import type { WorkOrderReview } from '../domain/review';
-import { latestPerSlot, DAMAGE_SLOT } from '../domain/review';
+import { latestPerSlot, DAMAGE_SLOT, FREE_SLOT } from '../domain/review';
 import type { ViewerManifest } from '../domain/viewer';
 
 export interface NewWorkOrder {
@@ -27,7 +27,7 @@ export interface WorkOrderEdit {
 }
 export interface WorkOrderSummary {
   order: WorkOrder; customerName: string; route: string | null; kind: WorkKind; flow: Flow; progress: Progress;
-  containerNo: string; requiredCount: number; capturedCount: number; damageCount: number;
+  containerNo: string; requiredCount: number; capturedCount: number; damageCount: number; freeCount: number;
 }
 export interface AdminRepo {
   listCustomers(): Promise<Customer[]>;
@@ -45,6 +45,7 @@ export interface AdminRepo {
   updateContainer(containerId: string, input: { containerNo: string; sealNo: string | null }): Promise<void>;
   saveChecks(containerId: string, checks: Checks): Promise<void>;
   insertPhoto(p: NewPhoto): Promise<void>;
+  setPhotoSlot(photoId: string, slotKey: string): Promise<void>;
   listPhotos(containerId: string): Promise<Photo[]>;
   getWorkOrderReview(id: string): Promise<WorkOrderReview | null>;
   publish(id: string, manifest: ViewerManifest): Promise<{ viewerToken: string }>;
@@ -125,13 +126,13 @@ export function createInMemoryAdminRepo(): AdminRepo {
         const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => `${p.containerId}:${p.slotKey}`));
         const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT).length;
         const containerNo = cs.length ? cs[0].containerNo + (cs.length > 1 ? ` ほか${cs.length - 1}件` : '') : '—';
-        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, cs, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount };
+        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, cs, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length };
       });
     },
     async getByWorkerToken(token) {
       const orderId = tokens.get(token);
       const order = orders.find((o) => o.id === orderId);
-      if (!order) return null;
+      if (!order || order.status === 'published') return null;
       const template = templates.find((t) => t.id === order.templateId)!;
       return { order, template, containers: containers.filter((c) => c.workOrderId === order.id) };
     },
@@ -192,6 +193,11 @@ export function createInMemoryAdminRepo(): AdminRepo {
         fileHash: p.fileHash, byteSize: p.byteSize, capturedAt: p.capturedAt,
         gpsLat: null, gpsLng: null, status: 'uploaded',
       });
+    },
+    async setPhotoSlot(photoId, slotKey) {
+      const p = photos.find((x) => x.id === photoId);
+      if (!p) throw new Error('photo not found');
+      p.slotKey = slotKey;
     },
     async listPhotos(containerId) {
       return photos.filter((p) => p.containerId === containerId);

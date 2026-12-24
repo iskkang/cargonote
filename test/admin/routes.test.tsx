@@ -19,5 +19,5 @@ test('renders the viewer gallery route (invalid token → リンクが正しく�
 
 test('renders WorkerCapture for a worker capture link (unknown token → リンクが正しくありません)', async () => {
   render(<MemoryRouter initialEntries={['/c/abc123']}><AppRoutes /></MemoryRouter>);
-  expect(await screen.findByText(/リンクが正しくありません/)).toBeInTheDocument();
+  expect(await screen.findByText(/このリンクは使えません/)).toBeInTheDocument();
 });

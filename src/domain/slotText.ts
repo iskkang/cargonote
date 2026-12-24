@@ -11,6 +11,7 @@
  * 見つからない key(将来テンプレートが増えた場合)だけ、保存された文字列に戻す。
  */
 const TEXT: Record<string, { label: string; instruction: string }> = {
+  free: { label: '作業写真', instruction: '' },
   empty: { label: '空コンテナ', instruction: '番号が見えるように' },
   half: { label: '半積み', instruction: '番号が見えるように' },
   full: { label: '満載', instruction: '番号が見えるように' },

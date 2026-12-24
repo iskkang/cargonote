@@ -1,6 +1,7 @@
 import { shortDate } from './cut';
 import type { Flow } from './flows';
 import type { ViewerManifest } from './viewer';
+import { FREE_SLOT } from './review';
 import { isPendingNo, type WorkKind } from './workKind';
 
 export interface RequestInput {
@@ -37,6 +38,20 @@ export function buildRequest(i: RequestInput): string {
   ].filter((l, n, a) => !(l === '' && a[n - 1] === '')).join('\n');
 }
 
+/** 「撮るだけ」の依頼文。項目の説明はせず、開いて撮れば届くことだけを伝える。 */
+export function buildQuickRequest(i: RequestInput): string {
+  return [
+    ...head(i), '',
+    'お世話になっております。', '下記貨物の写真撮影をお願いいたします。', '',
+    ...facts(i), '',
+    '下のリンクをスマートフォンで開いて、写真を撮るだけです。撮った写真は自動で届きます。', 'アプリの登録やログイン、送信の操作は不要です。', i.link, '',
+    '貨物の全体、ラベル、傷んでいる箇所があればその部分をお撮りください。', '何枚でも、何回に分けてもかまいません。',
+    i.cutDate && i.flow.group === 'export' ? `${i.flow.deadline}が${shortDate(i.cutDate)}のため、搬入前までにお願いいたします。` : '',
+    i.warning ? `※${i.warning}` : '', '',
+    'よろしくお願いいたします。', 'MTL Japan',
+  ].filter((l, n, a) => !(l === '' && a[n - 1] === '')).join('\n');
+}
+
 /** まだ写真がそろっていない相手への確認。 */
 export function buildReminder(i: RequestInput, missing: number): string {
   return [
@@ -58,7 +73,8 @@ export function buildReport(m: ViewerManifest, link: string): string {
   const nos = m.containers.map((c) => c.containerNo).filter((n) => !isPendingNo(n));
   const seals = m.containers.map((c) => c.sealNo).filter(Boolean);
   const days = new Map<string, string>();
-  for (const p of photos) if (p.stage && p.slotKey !== 'damage' && p.capturedAt && (days.get(p.stage) ?? '9') > p.capturedAt) days.set(p.stage, p.capturedAt);
+  for (const p of photos) if (p.stage && p.slotKey !== 'damage' && p.slotKey !== FREE_SLOT && p.capturedAt && (days.get(p.stage) ?? '9') > p.capturedAt) days.set(p.stage, p.capturedAt);
+  const shotDays = [...new Set(photos.filter((p) => p.slotKey === FREE_SLOT && p.capturedAt).map((p) => p.capturedAt as string).sort().map(md))];
   const checks = m.containers.flatMap((c) => (c.checks ?? []).map((r) => ({ ...r, no: c.containerNo })));
   const ng = checks.filter((r) => r.ng);
   const damage = photos.filter((p) => p.slotKey === 'damage').length;
@@ -71,6 +87,7 @@ export function buildReport(m: ViewerManifest, link: string): string {
     m.vessel ? `${m.carrierLabel ?? '本船・次航'}:${m.vessel}` : '',
     m.cargo ? `貨物:${m.cargo}` : '',
     days.size ? `作業:${[...days].map(([s, d]) => `${s} ${md(d)}`).join('、')}` : '',
+    shotDays.length ? `撮影日:${shotDays.join('、')}` : '',
     `写真:${photos.length}枚${damage ? `(うち損傷・追加 ${damage}枚)` : ''}`,
     ng.length ? `検品:異常 ${ng.length}件` : checks.length ? '検品:異常なし' : '',
     ...ng.slice(0, 5).map((r) => `・${many ? `${r.no} ` : ''}${r.stage} ${r.label} ${r.value.replace('異常あり:', '')}`),
