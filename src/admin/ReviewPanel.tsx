@@ -19,6 +19,7 @@ import { PodPhotos } from './PodPhotos';
 import { FreePhotos } from './FreePhotos';
 import { CustomerMessage } from './CustomerMessage';
 import { InterimShare } from './InterimShare';
+import { History } from './History';
 import { SendTo } from '../ui/SendTo';
 import { RequestChoice } from '../ui/RequestChoice';
 import { RequestMessage } from '../ui/RequestMessage';
@@ -376,6 +377,7 @@ export function ReviewPanel({
               onChange={(r) => { setSend(r === 'worker' && !send); setDriver(r === 'driver' && !driver); setCustomer(r === 'customer' && !customer); setRemind(false); }} />
             {workerLink && !publishedToken && flow.key !== 'delivery' && missing > 0 && !quick && <Button variant="ghost" onClick={() => { setRemind((v) => !v); setSend(false); setDriver(false); setCustomer(false); }} style={{ width: '100%', marginTop: 8 }}>{t.review.reminderHead}</Button>}
           </div>
+          <History repo={repo} orderId={workOrderId} />
         </Card>
       </div>
 

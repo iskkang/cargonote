@@ -125,3 +125,11 @@ test('a retry after the file was stored but the record was not still records it'
   });
   expect(saved).toHaveLength(1);
 });
+
+test('the worker count leaves out the photos the driver sent', async () => {
+  const { repo, workerToken, order } = await job();
+  const id = (await repo.getWorkOrderReview(order.id))!.containers[0].container.id;
+  for (const slotKey of ['free', 'pod_cargo', 'pod_doc']) await repo.insertPhoto({ containerId: id, slotKey, displayPath: 'd', thumbPath: 't', fileHash: slotKey, byteSize: 1, capturedAt: '2026-12-24T00:00:00Z' });
+  open(repo, workerToken);
+  expect(await screen.findByText('1枚 届いています')).toBeInTheDocument();
+});

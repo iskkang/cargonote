@@ -119,11 +119,11 @@ test('getCompanyName: own company, no company, and a database without the table'
   expect(await createSupabaseAdminRepo(broken).getCompanyName()).toBeUndefined();
 });
 
-test('photo files are removed while the job still exists', async () => {
+test('photo files are removed only after the job is gone', async () => {
   const log: string[] = [];
   const db = memPort({ work_orders: [{ id: 'wo1' }], containers: [{ id: 'c', work_order_id: 'wo1' }], photos: [{ id: 'p', container_id: 'c', display_path: 'containers/c/a.webp' }] });
   const spy = vi.spyOn(supabase.storage, 'from').mockReturnValue({ remove: async () => { log.push('files'); return { data: [], error: null }; } } as never);
   await createSupabaseAdminRepo({ ...db, delete: async (t, m) => { log.push(t); return db.delete(t, m); } }).deleteWorkOrder('wo1');
   spy.mockRestore();
-  expect(log).toEqual(['files', 'work_orders']);
+  expect(log).toEqual(['work_orders', 'files']);
 });

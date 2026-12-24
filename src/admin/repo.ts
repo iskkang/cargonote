@@ -31,7 +31,10 @@ export interface WorkOrderSummary {
   containerNo: string; requiredCount: number; capturedCount: number; damageCount: number; freeCount: number;
   pod: PodSummary; driverLink: boolean;
 }
+/** DB が自動で残した変更の記録。actor はメールアドレス、現場のリンクからなら link。 */
+export interface HistoryItem { at: string; actor: string; what: string; action: string; detail: Record<string, unknown> }
 export interface AdminRepo {
+  listHistory(orderId: string): Promise<HistoryItem[]>;
   /** ログイン中の会社名。どの会社にも所属していなければ null、分からないとき(見本や通信エラー)は undefined。 */
   getCompanyName(): Promise<string | null | undefined>;
   listCustomers(): Promise<Customer[]>;
@@ -106,6 +109,7 @@ export function createInMemoryAdminRepo(): AdminRepo {
   const revokedTokens = new Set<string>();
   const publications: { workOrderId: string; viewerToken: string; manifest: ViewerManifest }[] = [];
   return {
+    async listHistory() { return []; },
     async getCompanyName() { return undefined; },
     async listCustomers() { return [...customers]; },
     async createCustomer(input) {

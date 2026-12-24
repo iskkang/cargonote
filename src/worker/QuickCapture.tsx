@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isPod } from '../domain/pod';
 import { Link, useParams } from 'react-router-dom';
 import { getWorkerClient } from '../admin/repoFactory';
 import type { Container } from '../domain/types';
@@ -38,7 +39,7 @@ export function QuickCapture({ client = getWorkerClient(), sample }: { client?: 
       for (const c of b.containers) {
         const ps = await client.listPhotos(token, c.id).catch(() => []);
         ps.forEach((p) => known.current.add(`${c.id}:${p.slotKey}:${p.fileHash}`));
-        counts[c.id] = ps.filter((p) => p.status === 'uploaded').length;
+        counts[c.id] = ps.filter((p) => p.status === 'uploaded' && !isPod(p.slotKey)).length;
       }
       if (off) return;
       setBefore(counts); setActiveId(b.containers[0].id); setJob(b);
