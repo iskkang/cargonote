@@ -1,3 +1,5 @@
+import { NOTICE, tr, type ViewLang } from '../viewer/terms';
+import { DRIVER_TEXT, type DriverLang } from '../worker/driverText';
 import { shortDate } from './cut';
 import type { Flow } from './flows';
 import type { ViewerManifest } from './viewer';
@@ -54,14 +56,16 @@ export function buildQuickRequest(i: RequestInput): string {
 }
 
 /** 配送ドライバーへの依頼文。撮るものを2つだけ伝える。取引先名は書かない。 */
-export function buildDriverRequest(i: Omit<RequestInput, 'person' | 'company'>): string {
+export function buildDriverRequest(i: Pick<RequestInput, 'flow' | 'cargo' | 'nos' | 'bookingNo' | 'cutDate' | 'link'> & { place?: string | null }, lang: DriverLang = 'ja'): string {
+  const m = DRIVER_TEXT[lang].msg;
+  const nos = i.nos.filter((n) => !isPendingNo(n));
+  const no = nos.length ? nos.join(', ') : i.bookingNo;
+  const date = i.cutDate && i.flow.group !== 'export' ? (lang === 'ja' ? shortDate(i.cutDate) : i.cutDate) : null;
   return [
-    '配送ご担当者様', '',
-    'お世話になっております。', '下記貨物の配達時に、写真の撮影をお願いいたします。', '',
-    ...facts({ ...i, company: '', person: null, vessel: null, cutDate: i.flow.group === 'export' ? null : i.cutDate }), '',
-    '下のリンクをスマートフォンで開き、次の2つを撮るだけです。', '1. 引き渡した荷物', '2. 受取サインの入った受領書', i.link, '',
-    '撮った写真は自動で届きます。アプリの登録やログイン、送信の操作は不要です。', '傷や数量違いを指摘されたときは、同じ画面からその箇所もお撮りください。', '',
-    'よろしくお願いいたします。', 'MTL Japan',
+    m.hello, m.ask, '',
+    ...[no && `${m.no}: ${no}`, i.cargo && `${m.goods}: ${i.cargo}`, date && `${m.date}: ${date}`, i.place && `${m.place}: ${i.place}`].filter((x): x is string => !!x), '',
+    m.how, `1. ${m.one}`, `2. ${m.two}`, i.link, '',
+    m.auto, m.damage, '', m.bye, 'MTL Japan',
   ].join('\n');
 }
 
@@ -113,4 +117,23 @@ export function buildReport(m: ViewerManifest, link: string): string {
     ].filter(Boolean),
     '', '写真と検品結果はこちら(ログイン不要)', link, '', 'MTL Japan',
   ].join('\n');
+}
+
+const lastShot = (m: ViewerManifest) => m.containers.flatMap((c) => c.photos).map((p) => p.capturedAt).filter((x): x is string => !!x).sort().pop();
+const listNos = (m: ViewerManifest) => { const n = m.containers.map((c) => c.containerNo).filter((x) => !isPendingNo(x)); return n.slice(0, 5).join(', ') + (n.length > 5 ? ` +${n.length - 5}` : ''); };
+
+/** 作業の途中で写真だけを先に見てもらうときの文面。 */
+export function buildInterim(m: ViewerManifest, link: string): string {
+  const last = lastShot(m); const nos = listNos(m);
+  return ['お世話になっております。', '貨物の写真をお送りします。', '', ...[nos && `番号:${nos}`, m.cargo && `貨物:${m.cargo}`, `写真:${m.containers.flatMap((c) => c.photos).length}枚${last ? `(${md(last)} 時点)` : ''}`].filter((x): x is string => !!x),
+    '', '写真はこちら(ログイン不要)', link, '', 'よろしくお願いいたします。', 'MTL Japan'].join('\n');
+}
+
+/** 海外の荷受人・お客様へ、写真のリンクを送る文面。 */
+export function buildNotice(m: ViewerManifest, link: string, lang: Exclude<ViewLang, 'ja'>): string {
+  const n = NOTICE[lang]; const nos = listNos(m);
+  const photos = m.containers.flatMap((c) => c.photos); const last = lastShot(m);
+  const ng = m.containers.flatMap((c) => c.checks ?? []).filter((r) => r.ng);
+  return [n.hello, n.lead, '', ...[nos && `${n.no}: ${nos}`, m.bookingNo && `${tr(lang, m.referenceLabel ?? 'Booking No.')}: ${m.bookingNo}`, m.cargo && `${n.goods}: ${m.cargo}`, `${n.photos}: ${photos.length}`, last && `${n.last}: ${last.slice(0, 10)}`, ng.length && `${n.ng}: ${ng.length}`].filter((x): x is string => !!x),
+    '', n.open, link, '', n.bye, 'MTL Japan'].join('\n');
 }

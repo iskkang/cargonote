@@ -49,7 +49,7 @@ export async function sampleManifest(kind: SampleKind): Promise<ViewerManifest> 
   return buildViewerManifest((await repo.getWorkOrderReview(id))!, {});
 }
 export const sampleDriverClient = (): DriverClient => ({
-  bootstrap: async () => ({ bookingNo: null, cargoName: '雑貨', cargoQty: 24, cargoUnit: 'CT', containers: [{ id: 'sample', no: 'SAMPLE-D-0044', cargo: 0, doc: 0 }] }),
+  bootstrap: async () => ({ place: null, bookingNo: null, cargoName: '雑貨', cargoQty: 24, cargoUnit: 'CT', containers: [{ id: 'sample', no: 'SAMPLE-D-0044', cargo: 0, doc: 0 }] }),
   insertPhoto: async () => {},
 });
 export function sampleWorkerClient(): WorkerClient {

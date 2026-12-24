@@ -46,6 +46,7 @@ export interface AdminRepo {
   getWorkerToken(id: string): Promise<string | null>;
   /** 配送ドライバー用リンク。有効なものがあれば同じものを返し、なければ発行する。 */
   ensureDriverToken(id: string): Promise<string>;
+  setDeliveryPlace(id: string, place: string | null): Promise<void>;
   getDriverOrderId(token: string): Promise<string | null>;
   updateContainer(containerId: string, input: { containerNo: string; sealNo: string | null }): Promise<void>;
   saveChecks(containerId: string, checks: Checks): Promise<void>;
@@ -53,7 +54,8 @@ export interface AdminRepo {
   setPhotoSlot(photoId: string, slotKey: string): Promise<void>;
   listPhotos(containerId: string): Promise<Photo[]>;
   getWorkOrderReview(id: string): Promise<WorkOrderReview | null>;
-  publish(id: string, manifest: ViewerManifest): Promise<{ viewerToken: string }>;
+  /** interim: 作業を続けたまま写真だけを見せる。状態も撮影リンクも変えない。 */
+  publish(id: string, manifest: ViewerManifest, opts?: { interim?: boolean }): Promise<{ viewerToken: string }>;
   revokePublication(id: string): Promise<void>;
   getViewerToken(id: string): Promise<string | null>;
   getViewerManifest(token: string): Promise<ViewerManifest | null>;
@@ -188,6 +190,7 @@ export function createInMemoryAdminRepo(): AdminRepo {
       driverTokens.set(token, id);
       return token;
     },
+    async setDeliveryPlace(id, place) { const o = orders.find((x) => x.id === id); if (o) o.deliveryPlace = place; },
     async getDriverOrderId(token) { return driverTokens.get(token) ?? null; },
     async updateContainer(containerId, input) {
       const c = containers.find((x) => x.id === containerId);
@@ -227,10 +230,10 @@ export function createInMemoryAdminRepo(): AdminRepo {
       }));
       return { order, template, customer, containers: cs };
     },
-    async publish(id, manifest) {
+    async publish(id, manifest, opts) {
       const order = orders.find((o) => o.id === id);
       if (!order) throw new Error('work order not found');
-      order.status = 'published';
+      if (!opts?.interim) order.status = 'published';
       const viewerToken = viewerTokens.get(id) ?? randomToken();
       viewerTokens.set(id, viewerToken);
       revokedTokens.delete(viewerToken);

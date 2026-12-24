@@ -17,10 +17,12 @@ import type { ViewerManifest } from '../domain/viewer';
 import { DriverRequest } from './DriverRequest';
 import { PodPhotos } from './PodPhotos';
 import { FreePhotos } from './FreePhotos';
+import { CustomerMessage } from './CustomerMessage';
+import { InterimShare } from './InterimShare';
 import { SendTo } from '../ui/SendTo';
 import { RequestChoice } from '../ui/RequestChoice';
 import { RequestMessage } from '../ui/RequestMessage';
-import { buildQuickRequest, buildReminder, buildReport, buildRequest } from '../domain/requestText';
+import { buildQuickRequest, buildReminder, buildRequest } from '../domain/requestText';
 import { kindOf } from '../domain/workKind';
 import { checkResults, flowOf, slotsOf } from '../domain/flows';
 import { cargoText } from '../domain/viewer';
@@ -46,6 +48,7 @@ export function ReviewPanel({
   const [workerToken, setWorkerToken] = useState<string | null>(null);
   const [remind, setRemind] = useState(false);
   const [send, setSend] = useState(false);
+  const [customer, setCustomer] = useState(false);
   const [driver, setDriver] = useState(false);
   const [issued, setIssued] = useState<ViewerManifest | null>(null);
   const [compact, setCompact] = useState(false);
@@ -81,7 +84,7 @@ export function ReviewPanel({
   }, [workOrderId, repo, reloadKey, startAsReport]);
 
   // 現場から届いた写真を、開いたままでも反映する。枚数が変わったときだけ差し替える。
-  const ids = (r: WorkOrderReview) => r.containers.map((c) => c.photos.map((p) => `${p.id}${p.slotKey}`).join() + JSON.stringify(c.container)).join('|');
+  const ids = (r: WorkOrderReview) => r.containers.map((c) => c.photos.map((p) => `${p.id}${p.slotKey}`).join() + JSON.stringify(c.container)).join('|') + (r.order.deliveryPlace ?? '');
   async function pull() {
     const r = await repo.getWorkOrderReview(workOrderId).catch(() => null);
     if (!r) return;
@@ -147,7 +150,7 @@ export function ReviewPanel({
   const o = review.order;
   const facts = ([
     ['依頼先', review.customer?.name ?? ''], ['業務', flow.key === 'vanning' ? `${flow.label}(${review.template.route ?? ''})` : flow.label], ['貨物', cargoText(o) ?? ''], [flow.reference, o.bookingNo ?? ''], [flow.carrier ?? '', o.vessel ?? ''],
-    [flow.deadline, o.cutDate ? `${shortDate(o.cutDate)}${o.status === 'published' ? '' : ` ${cutText(o.cutDate)}`}` : ''], [t.board.editDate, o.workDate ? shortDate(o.workDate) : ''],
+    ['到着地', o.deliveryPlace ?? ''], [flow.deadline, o.cutDate ? `${shortDate(o.cutDate)}${o.status === 'published' ? '' : ` ${cutText(o.cutDate)}`}` : ''], [t.board.editDate, o.workDate ? shortDate(o.workDate) : ''],
   ] as [string, string][]).filter(([k, v]) => k && v);
   const workerLink = workerToken ? `${location.origin}/c/${workerToken}` : null;
   const quickLink = workerToken ? `${location.origin}/p/${workerToken}` : null;
@@ -158,12 +161,14 @@ export function ReviewPanel({
   const reminder = workerLink ? buildReminder({ ...req0, link: workerLink }, missing) : '';
   const thumbList = review.containers.flatMap((c) => c.photos.map((p) => p.thumbPath && urls[p.thumbPath]).filter(Boolean) as string[]);
 
+  async function signed() {
+    const paths = review!.containers.flatMap((c) => c.photos.flatMap((p) => [p.thumbPath, p.displayPath].filter((x): x is string => !!x)));
+    return buildViewerManifest(review!, await signViewer(paths));
+  }
   async function publish() {
     setPublishing(true);
     try {
-      const paths = review!.containers.flatMap((c) => c.photos.flatMap((p) => [p.thumbPath, p.displayPath].filter((x): x is string => !!x)));
-      const signed = await signViewer(paths);
-      const manifest = buildViewerManifest(review!, signed);
+      const manifest = await signed();
       const { viewerToken } = await repo.publish(workOrderId, manifest);
       setPublishedToken(viewerToken); setIssued(manifest);
       setShowReport(true);
@@ -249,7 +254,7 @@ export function ReviewPanel({
         </Card>
         <Card style={{ marginTop: 12, maxWidth: 720 }}>
           <div style={{ fontSize: 12, color: C.text, marginBottom: 6 }}>{t.review.shareViewer}</div>
-          <RequestMessage text={buildReport(issued ?? buildViewerManifest(review, {}), viewerLink)} subject={`作業写真レポート ${firstContainer?.containerNo ?? ''}`} email={review.customer?.email} url={viewerLink} testId="viewer-link" />
+          <CustomerMessage manifest={issued ?? buildViewerManifest(review, {})} token={publishedToken!} place={o.deliveryPlace} email={review.customer?.email} />
         </Card>
       </section>
     );
@@ -366,17 +371,25 @@ export function ReviewPanel({
           </div>
           <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
             <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>リンクを送る</div>
-            <SendTo value={send ? 'worker' : driver ? 'driver' : null} only={!workerLink || publishedToken || flow.key === 'delivery' ? 'driver' : undefined}
-              onChange={(r) => { setSend(r === 'worker' && !send); setDriver(r === 'driver' && !driver); setRemind(false); }} />
-            {workerLink && !publishedToken && flow.key !== 'delivery' && missing > 0 && !quick && <Button variant="ghost" onClick={() => { setRemind((v) => !v); setSend(false); setDriver(false); }} style={{ width: '100%', marginTop: 8 }}>{t.review.reminderHead}</Button>}
+            <SendTo value={send ? 'worker' : driver ? 'driver' : customer ? 'customer' : null}
+              show={publishedToken ? ['driver'] : !workerLink || flow.key === 'delivery' ? ['driver', 'customer'] : ['worker', 'driver', 'customer']}
+              onChange={(r) => { setSend(r === 'worker' && !send); setDriver(r === 'driver' && !driver); setCustomer(r === 'customer' && !customer); setRemind(false); }} />
+            {workerLink && !publishedToken && flow.key !== 'delivery' && missing > 0 && !quick && <Button variant="ghost" onClick={() => { setRemind((v) => !v); setSend(false); setDriver(false); setCustomer(false); }} style={{ width: '100%', marginTop: 8 }}>{t.review.reminderHead}</Button>}
           </div>
         </Card>
       </div>
 
+      {customer && !publishedToken && (
+        <Card style={{ marginTop: 18 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>荷受人・お客様へ写真を送る</div>
+          <InterimShare repo={repo} orderId={workOrderId} count={total} sign={signed} place={o.deliveryPlace} email={review.customer?.email} />
+        </Card>
+      )}
+
       {driver && (
         <Card style={{ marginTop: 18 }}>
           <div style={{ fontWeight: 700, marginBottom: 10 }}>ドライバーへ送る</div>
-          <DriverRequest repo={repo} orderId={workOrderId} info={req0} />
+          <DriverRequest repo={repo} orderId={workOrderId} info={req0} place={o.deliveryPlace} onPlace={() => void pullRef.current()} />
         </Card>
       )}
 

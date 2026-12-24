@@ -1,12 +1,13 @@
 -- 配送ドライバー用の受領確認(POD)。
 --  1) 共有リンクに「driver」を加える。倉庫用リンクとは別で、レポート発行後も使える
---  2) ドライバーには番号と貨物名だけを返す。倉庫の写真や取引先は返さない
+--  2) ドライバーには番号・貨物名・到着地だけを返す。倉庫の写真や取引先は返さない
 --  3) 受け取る写真は、荷物・受領書・指摘箇所の3種類だけ
 --  4) 作業種別「配送のみ」を追加
 -- 追加だけなので既存の作業・写真には影響しない。何度流しても重複しない。
 
 alter table share_links drop constraint if exists share_links_kind_check;
 alter table share_links add constraint share_links_kind_check check (kind in ('worker','viewer','driver'));
+alter table work_orders add column if not exists delivery_place text;
 
 create or replace function driver_bootstrap(p_token text)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -18,7 +19,7 @@ begin
     limit 1;
   if v_wo is null then return null; end if;
   select jsonb_build_object(
-    'booking_no', o.booking_no, 'cargo_name', o.cargo_name, 'cargo_qty', o.cargo_qty, 'cargo_unit', o.cargo_unit,
+    'booking_no', o.booking_no, 'delivery_place', o.delivery_place, 'cargo_name', o.cargo_name, 'cargo_qty', o.cargo_qty, 'cargo_unit', o.cargo_unit,
     'containers', coalesce((
       select jsonb_agg(jsonb_build_object('id', c.id, 'container_no', c.container_no,
         'cargo', (select count(*) from photos p where p.container_id = c.id and p.slot_key = 'pod_cargo' and p.status = 'uploaded'),

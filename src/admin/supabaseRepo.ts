@@ -146,6 +146,10 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       await audit(id, 'driver_link');
       return token;
     },
+    async setDeliveryPlace(id, place) {
+      const [row] = await db.update('work_orders', { col: 'id', val: id }, { delivery_place: place });
+      if (!row) throw new Error('work_order update returned no row');
+    },
     async getDriverOrderId(token) {
       const link = (await db.select('share_links', { col: 'token', val: token })).find(driverAlive);
       return link ? String(link.work_order_id) : null;
@@ -191,7 +195,7 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       }));
       return { order, template, customer, containers } as WorkOrderReview;
     },
-    async publish(id: string, manifest: ViewerManifest) {
+    async publish(id: string, manifest: ViewerManifest, opts?: { interim?: boolean }) {
       const links = await db.select('share_links', { col: 'work_order_id', val: id });
       const existing = links.find((l) => l.kind === 'viewer');
       let viewerToken: string;
@@ -203,6 +207,7 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
         await db.insert('share_links', { work_order_id: id, token: viewerToken, kind: 'viewer' });
       }
       await db.insert('publications', { work_order_id: id, viewer_token: viewerToken, photo_manifest: manifest });
+      if (opts?.interim) { await audit(id, 'share_interim'); return { viewerToken }; }
       await db.update('work_orders', { col: 'id', val: id }, { status: 'published' });
       // 発行した時点で撮影用リンクを閉じる。発行を取り消すと、また使えるようになる。
       for (const l of links.filter((x) => x.kind === 'worker')) await db.update('share_links', { col: 'token', val: String(l.token) }, { revoked: true });

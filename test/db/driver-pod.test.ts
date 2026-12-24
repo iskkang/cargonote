@@ -25,7 +25,7 @@ const put = (tok: string, slot: string, hash = 'h', ct = CT, dir = CT) =>
 test('driver gets only the number and cargo, even after the warehouse report was issued', async () => {
   const d = await db();
   const r = await d.query<{ j: Record<string, unknown> }>("select driver_bootstrap('DRV') j");
-  expect(r.rows[0].j).toEqual({ booking_no: null, cargo_name: '雑貨', cargo_qty: 24, cargo_unit: 'CT', containers: [{ id: CT, container_no: 'IN-1', cargo: 0, doc: 0 }] });
+  expect(r.rows[0].j).toEqual({ booking_no: null, delivery_place: null, cargo_name: '雑貨', cargo_qty: 24, cargo_unit: 'CT', containers: [{ id: CT, container_no: 'IN-1', cargo: 0, doc: 0 }] });
   await d.query(put('DRV', 'pod_cargo')); await d.query(put('DRV', 'pod_doc')); await d.query(put('DRV', 'pod_doc'));
   const s = await d.query<{ j: { containers: unknown[] } }>("select driver_bootstrap('DRV') j");
   expect(s.rows[0].j.containers).toEqual([{ id: CT, container_no: 'IN-1', cargo: 1, doc: 1 }]);

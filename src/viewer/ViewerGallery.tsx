@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import type { ViewerClient } from './viewerClient';
 import { getViewerClient } from '../admin/repoFactory';
 import type { ViewerManifest, ViewerContainer, ViewerPhoto } from '../domain/viewer';
@@ -8,7 +8,8 @@ import { SampleNote } from '../ui/SampleNote';
 import { PageShell, Brand, Card, Button } from '../ui/kit';
 import { CheckTable, takenAt } from '../ui/CheckTable';
 import { C, R, SH, FONT } from '../ui/tokens';
-import { T, photoLabel, type Lang } from './i18n';
+import { T, photoLabel } from './i18n';
+import { VIEW_LANGS, isViewLang, tr, type ViewLang } from './terms';
 
 async function downloadOne(url: string, name: string) {
   try {
@@ -29,9 +30,11 @@ export function ViewerGallery({ client = getViewerClient(), sample }: { client?:
   const [manifest, setManifest] = useState<ViewerManifest | null>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'invalid'>('loading');
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  // 日本語のみ。言語切り替えは廃止した。
-  const lang: Lang = 'ja';
-  const t = T[lang];
+  const asked = new URLSearchParams(useLocation().search).get('lang');
+  const [lang, setLang] = useState<ViewLang>(isViewLang(asked) ? asked : 'ja');
+  const L = (x: string) => tr(lang, x);
+  const t = T.ja;
+  useEffect(() => { const was = document.documentElement.lang; document.documentElement.lang = lang; return () => { document.documentElement.lang = was; }; }, [lang]);
 
   useEffect(() => {
     client.bootstrap(token ?? '')
@@ -43,7 +46,7 @@ export function ViewerGallery({ client = getViewerClient(), sample }: { client?:
   if (state === 'invalid' || !manifest) {
     return (
       <PageShell style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <p style={{ fontFamily: FONT.sans, fontSize: 16, fontWeight: 700, color: C.caution }}>{T.ja.invalid}</p>
+        <p style={{ fontFamily: FONT.sans, fontSize: 16, fontWeight: 700, color: C.caution }}>{L(t.invalid)}</p>
       </PageShell>
     );
   }
@@ -72,8 +75,8 @@ export function ViewerGallery({ client = getViewerClient(), sample }: { client?:
         <header style={sx.hero}>
           <Brand />
           <div style={sx.heroRight}>
-            <div style={sx.heroTitle}>{t.report}</div>
-            <div style={sx.subtitle}>{[manifest.flowLabel, manifest.customer, manifest.cargo].filter(Boolean).join(' / ')}</div>
+            <div style={sx.heroTitle}>{L(t.report)}</div>
+            <div style={sx.subtitle}>{[manifest.flowLabel && L(manifest.flowLabel), manifest.customer, manifest.cargo].filter(Boolean).join(' / ')}</div>
           </div>
         </header>
 
@@ -82,12 +85,13 @@ export function ViewerGallery({ client = getViewerClient(), sample }: { client?:
         <div style={sx.exportBar} className="no-print">
           {sample ? <a href="/sample" style={{ color: C.teal, fontWeight: 700, fontSize: 14 }}>見本の一覧へ戻る</a> : <label style={sx.selAll}>
             <input type="checkbox" checked={allSelected} onChange={toggleAll} />
-            {t.selectAll}
+            {L(t.selectAll)}
           </label>}
           <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Button variant="ghost" onClick={() => window.print()}>印刷・PDF 保存</Button>
+          <select aria-label="Language" value={lang} onChange={(e) => setLang(e.target.value as ViewLang)} style={sx.lang}>{VIEW_LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select>
+          <Button variant="ghost" onClick={() => window.print()}>{L('印刷・PDF 保存')}</Button>
           {!sample && <Button onClick={downloadSelected} disabled={selected.size === 0}>
-            {t.download}{selected.size ? ` (${selected.size})` : ''}
+            {L(t.download)}{selected.size ? ` (${selected.size})` : ''}
           </Button>}
           </span>
         </div>
@@ -100,13 +104,13 @@ export function ViewerGallery({ client = getViewerClient(), sample }: { client?:
               const times = photos.map((p) => p.capturedAt).filter((x): x is string => !!x).sort();
               return (
                 <section key={st} style={{ marginBottom: 24 }}>
-                  {st && <h2 style={sx.stage}><span>{st}</span>{times[0] && <span style={sx.stageTime}>{takenAt(times[0])}</span>}</h2>}
-                  <CheckTable rows={(c.checks ?? []).filter((r) => r.stage === st)} />
+                  {st && <h2 style={sx.stage}><span>{L(st)}</span>{times[0] && <span style={sx.stageTime}>{takenAt(times[0])}</span>}</h2>}
+                  <CheckTable rows={(c.checks ?? []).filter((r) => r.stage === st).map((r) => ({ ...r, label: L(r.label), value: L(r.value) }))} />
                   <PhotoGrid container={{ ...c, photos }} selected={selected} onToggle={toggle} lang={lang} />
                 </section>
               );
             })}</div>
-            <DetailsPanel container={c} date={manifest.date} customer={manifest.customer} route={manifest.route} booking={manifest.bookingNo} vessel={manifest.vessel} m={manifest} t={t} />
+            <DetailsPanel container={c} date={manifest.date} customer={manifest.customer} route={manifest.route} booking={manifest.bookingNo} vessel={manifest.vessel} m={manifest} L={L} />
           </div>
         ))}
       </div>
@@ -122,7 +126,7 @@ function stagesOf(c: ViewerContainer): string[] {
 }
 
 function PhotoGrid({ container, selected, onToggle, lang }: {
-  container: ViewerContainer; selected: Set<string>; onToggle: (k: string) => void; lang: Lang;
+  container: ViewerContainer; selected: Set<string>; onToggle: (k: string) => void; lang: ViewLang;
 }) {
   return (
     <div style={sx.grid}>
@@ -135,9 +139,9 @@ function PhotoGrid({ container, selected, onToggle, lang }: {
 }
 
 function PhotoCard({ photo, containerNo, checked, onToggle, lang }: {
-  photo: ViewerPhoto; containerNo: string; checked: boolean; onToggle: () => void; lang: Lang;
+  photo: ViewerPhoto; containerNo: string; checked: boolean; onToggle: () => void; lang: ViewLang;
 }) {
-  const label = photoLabel(photo.slotKey, photo.label, lang);
+  const label = tr(lang, photoLabel(photo.slotKey, photo.label, 'ja'));
   return (
     <div style={sx.card}>
       <div style={sx.imgWrap}>
@@ -155,26 +159,26 @@ function PhotoCard({ photo, containerNo, checked, onToggle, lang }: {
         <span style={sx.tag}>{label}</span>
       </div>
       {photo.capturedAt && <div style={{ fontFamily: FONT.sans, fontSize: 11.5, color: C.text, marginTop: 3 }}>{takenAt(photo.capturedAt)}</div>}
-      {photo.hash && <div style={sx.hashRow} title={`SHA-256 ${photo.hash}`}>照合値 {photo.hash.slice(0, 12)}…</div>}
+      {photo.hash && <div style={sx.hashRow} title={`SHA-256 ${photo.hash}`}>{tr(lang, '照合値')} {photo.hash.slice(0, 12)}…</div>}
     </div>
   );
 }
 
-function DetailsPanel({ container, date, customer, route, booking, vessel, m, t }: {
+function DetailsPanel({ container, date, customer, route, booking, vessel, m, L }: {
   m: ViewerManifest;
-  booking?: string | null; vessel?: string | null; container: ViewerContainer; date: string | null; customer: string | null; route: string | null; t: (typeof T)[Lang];
+  booking?: string | null; vessel?: string | null; container: ViewerContainer; date: string | null; customer: string | null; route: string | null; L: (x: string) => string;
 }) {
   return (
     <Card style={{ padding: 18 }}>
       <div style={sx.dTitle}>{container.containerNo}</div>
-      {container.sealNo && <DRow label="シール番号" value={container.sealNo} />}
-      {booking && <DRow label={m.referenceLabel ?? 'Booking No.'} value={booking} />}
-      {vessel && <DRow label={m.carrierLabel ?? '本船・次航'} value={vessel} />}
-      {m.cargo && <DRow label="貨物" value={m.cargo} />}
-      <DRow label={t.date} value={date || '—'} />
-      <DRow label={t.customer} value={customer || '—'} />
-      <DRow label={t.route} value={m.flowLabel ?? route ?? '—'} />
-      <DRow label={t.photos} value={`${container.photos.length}${t.unit ? t.unit : ''}`} />
+      {container.sealNo && <DRow label={L('シール番号')} value={container.sealNo} />}
+      {booking && <DRow label={L(m.referenceLabel ?? 'Booking No.')} value={booking} />}
+      {vessel && <DRow label={L(m.carrierLabel ?? '本船・次航')} value={vessel} />}
+      {m.cargo && <DRow label={L('貨物')} value={m.cargo} />}
+      <DRow label={L(T.ja.date)} value={date || '—'} />
+      <DRow label={L(T.ja.customer)} value={customer || '—'} />
+      <DRow label={L(T.ja.route)} value={L(m.flowLabel ?? route ?? '—')} />
+      <DRow label={L(T.ja.photos)} value={`${container.photos.length}${L(T.ja.photos) === T.ja.photos ? T.ja.unit : ''}`} />
     </Card>
   );
 }
@@ -196,6 +200,7 @@ const sx = {
   subtitle: { fontFamily: FONT.sans, fontSize: 13, color: C.text, marginTop: 4 } as const,
   stage: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, fontSize: 17, margin: '0 0 10px', paddingBottom: 6, borderBottom: `2px solid ${C.navy}`, fontFamily: FONT.sans } as const,
   stageTime: { fontSize: 13, fontWeight: 400, color: C.text } as const,
+  lang: { fontFamily: FONT.sans, fontSize: 14, fontWeight: 700, padding: '8px', border: `1px solid ${C.lineStrong}`, borderRadius: 4, background: C.white, color: C.textStrong } as const,
   exportBar: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, background: C.white, border: `1px solid ${C.line}`, borderRadius: R.lg, padding: '10px 14px', marginBottom: 18, flexWrap: 'wrap' as const } as const,
   selAll: { display: 'flex', alignItems: 'center', gap: 8, fontFamily: FONT.sans, fontSize: 13, fontWeight: 700, color: C.navy, cursor: 'pointer' } as const,
   grid: { display: 'flex', flexWrap: 'wrap' as const, gap: 12, alignContent: 'flex-start' } as const,

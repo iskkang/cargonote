@@ -30,7 +30,7 @@ export function DeliveryList({ repo, onSelect }: { repo: AdminRepo; onSelect: (i
           <tbody>
             {sorted.map((s) => (
               <tr key={s.order.id} data-testid="delivery-row">
-                <td><button type="button" className="wb-open" onClick={() => onSelect(s.order.id)}>{isPendingNo(s.containerNo) && s.order.bookingNo ? s.order.bookingNo : s.containerNo}</button><div className="wb-sub">{s.flow.label}</div></td>
+                <td><button type="button" className="wb-open" onClick={() => onSelect(s.order.id)}>{isPendingNo(s.containerNo) && s.order.bookingNo ? s.order.bookingNo : s.containerNo}</button><div className="wb-sub">{s.order.deliveryPlace || s.flow.label}</div></td>
                 <td>{s.customerName}</td>
                 <td>{cargoText(s.order) ?? <span style={{ color: C.muted }}>—</span>}</td>
                 <td>{s.pod.cargo ? `${s.pod.cargo}枚` : <span style={{ color: C.muted }}>まだ</span>}</td>

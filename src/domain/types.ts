@@ -41,6 +41,8 @@ export interface WorkOrder {
   status: WorkOrderStatus; assigneeName: string | null; assigneeContact: string | null; assigneeEmail: string | null; shipperLabel: string | null;
   plannedContainerType: string | null; plannedContainerCount: number | null;
   bookingNo?: string | null; vessel?: string | null; cutDate?: string | null;
+  /** 到着地の住所。ドライバーに見せる言語もここから決める */
+  deliveryPlace?: string | null;
   cargoName?: string | null; cargoQty?: number | null; cargoUnit?: string | null;
 }
 export interface Container { id: string; workOrderId: string; containerNo: string; sealNo: string | null; workerMemo: string | null; checks?: Record<string, { v: string; note?: string }>; }

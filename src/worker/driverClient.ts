@@ -3,7 +3,7 @@ import { POD } from '../domain/pod';
 import { supabase } from '../lib/supabase';
 
 export interface DriverCargo { id: string; no: string; cargo: number; doc: number }
-export interface DriverJob { bookingNo: string | null; cargoName: string | null; cargoQty: number | null; cargoUnit: string | null; containers: DriverCargo[] }
+export interface DriverJob { place: string | null; bookingNo: string | null; cargoName: string | null; cargoQty: number | null; cargoUnit: string | null; containers: DriverCargo[] }
 export interface DriverClient {
   bootstrap(token: string): Promise<DriverJob | null>;
   insertPhoto(token: string, p: NewPhoto): Promise<void>;
@@ -20,7 +20,7 @@ export function createSupabaseDriverClient(rpc: RpcFn = (n, p) => supabase.rpc(n
       if (!data) return null;
       const d = data as Record<string, unknown> & { containers?: Record<string, unknown>[] };
       return {
-        bookingNo: s(d.booking_no), cargoName: s(d.cargo_name), cargoQty: typeof d.cargo_qty === 'number' ? d.cargo_qty : null, cargoUnit: s(d.cargo_unit),
+        place: s(d.delivery_place), bookingNo: s(d.booking_no), cargoName: s(d.cargo_name), cargoQty: typeof d.cargo_qty === 'number' ? d.cargo_qty : null, cargoUnit: s(d.cargo_unit),
         containers: (d.containers ?? []).map((c) => ({ id: String(c.id), no: s(c.container_no) ?? '', cargo: Number(c.cargo) || 0, doc: Number(c.doc) || 0 })),
       };
     },
@@ -44,7 +44,7 @@ export function createInMemoryDriverClient(repo: AdminRepo): DriverClient {
       const n = (ps: { slotKey: string | null }[], k: string) => ps.filter((p) => p.slotKey === k).length;
       const o = r.order;
       return {
-        bookingNo: o.bookingNo ?? null, cargoName: o.cargoName ?? null, cargoQty: o.cargoQty ?? null, cargoUnit: o.cargoUnit ?? null,
+        place: o.deliveryPlace ?? null, bookingNo: o.bookingNo ?? null, cargoName: o.cargoName ?? null, cargoQty: o.cargoQty ?? null, cargoUnit: o.cargoUnit ?? null,
         containers: r.containers.map((c) => ({ id: c.container.id, no: c.container.containerNo, cargo: n(c.photos, POD.cargo), doc: n(c.photos, POD.doc) })),
       };
     },

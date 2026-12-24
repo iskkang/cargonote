@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { gmailHref, isMobile, lineHref, mailHref } from './share';
+import { gmailHref, isMobile, lineHref, mailHref, telegramHref, whatsappHref } from './share';
 import { C, FONT } from './tokens';
 
 /**
- * リンクの共有列。LINE / メール / Gmail / QR / URL のコピー。
+ * リンクの共有列。LINE / WhatsApp / Telegram / WeChat / メール / Gmail / QR / URL のコピー。
  * text を渡すと、開かなくても要点が分かる文面ごと送る。相手先は送る人が選ぶ(自動送信はしない)。
  */
-export function ShareLinkBar({ url, title = '撮影のお願い', text, email, testId }: { url: string; title?: string; text?: string; email?: string | null; testId?: string }) {
+export function ShareLinkBar({ url, title = '撮影のお願い', text, email, testId, lang = 'ja' }: { lang?: string; url: string; title?: string; text?: string; email?: string | null; testId?: string }) {
   const [qrOpen, setQrOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const body = text ?? `${title}\n${url}`;
@@ -19,10 +19,26 @@ export function ShareLinkBar({ url, title = '撮影のお願い', text, email, t
     catch { setNote('コピーできませんでした。下の URL を長押ししてコピーしてください。'); }
   }
 
+  // WeChat には外から文面を渡す公式の方法がないため、コピーして貼り付けてもらう。
+  async function wechat() {
+    try { await navigator.clipboard.writeText(body); setNote('文面をコピーしました。WeChat を開き、相手のトークに貼り付けてください。'); }
+    catch { setNote('コピーできませんでした。文面を選択してコピーしてください。'); }
+  }
+  const main = (key: string) => (key === order[0] ? { background: C.teal, borderColor: C.teal, color: C.white } : {});
+  // 先頭は、その言語でよく使われるもの。
+  const order = lang === 'ja' ? ['line', 'whatsapp', 'telegram', 'wechat'] : lang === 'zh' ? ['wechat', 'whatsapp', 'telegram', 'line'] : ['whatsapp', 'telegram', 'wechat', 'line'];
+  const item: Record<string, ReactNode> = {
+    line: <a key="line" data-testid="share-line" href={lineHref(body, url, mobile)} target="_blank" rel="noreferrer" style={{ ...sx.btn, ...(order[0] === 'line' ? { background: '#06C755', borderColor: '#06C755', color: '#fff' } : {}) }}><Bubble color="currentColor" />LINE で送る</a>,
+    whatsapp: <a key="whatsapp" data-testid="share-whatsapp" href={whatsappHref(body)} target="_blank" rel="noreferrer" style={{ ...sx.btn, ...main('whatsapp') }}><Bubble color="currentColor" />WhatsApp</a>,
+    telegram: <a key="telegram" data-testid="share-telegram" href={telegramHref(body, url)} target="_blank" rel="noreferrer" style={{ ...sx.btn, ...main('telegram') }}><Bubble color="currentColor" />Telegram</a>,
+    wechat: <button key="wechat" data-testid="share-wechat" type="button" onClick={wechat} style={{ ...sx.btn, ...main('wechat') }}><Bubble color="currentColor" />WeChat</button>,
+  };
+  const apps = order.map((k) => item[k]);
+
   return (
     <div data-testid="share-bar">
       <div style={sx.row}>
-        <a data-testid="share-line" href={lineHref(body, url, mobile)} target="_blank" rel="noreferrer" style={{ ...sx.btn, background: '#06C755', borderColor: '#06C755', color: '#fff' }}><Bubble color="#fff" />LINE で送る</a>
+        {apps}
         <a data-testid="share-mail" href={mail.href} onClick={() => mail.short && setNote('文面が長いため、メールソフトには題名と URL だけを渡しました。全文は「文面をコピー」か Gmail をお使いください。')} style={sx.btn}><MailIcon />メールで送る</a>
         {!mobile && <a data-testid="share-gmail" href={gmailHref(email ?? '', title, body)} target="_blank" rel="noreferrer" style={sx.btn}><MailIcon />Gmail で開く</a>}
         <button data-testid="share-qr" type="button" aria-expanded={qrOpen} onClick={() => setQrOpen((v) => !v)} style={sx.btn}><QrIcon />QR コード</button>

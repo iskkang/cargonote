@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { getDriverClient } from '../admin/repoFactory';
 import { POD } from '../domain/pod';
 import { cargoText } from '../domain/viewer';
@@ -10,7 +10,8 @@ import { SlotDiagram } from '../ui/SlotDiagram';
 import { C, FONT } from '../ui/tokens';
 import type { DriverCargo, DriverClient, DriverJob } from './driverClient';
 import { drainShots } from './sendPhoto';
-import { TILE_STATE, useShooter, type Tile } from './useShooter';
+import { DRIVER_LANGS, DRIVER_TEXT, initialLang, saveLang, type DriverLang, type DriverText } from './driverText';
+import { useShooter, type Tile } from './useShooter';
 
 /**
  * 配送ドライバー用。荷物と、サイン済みの受領書を撮るだけ。
@@ -18,6 +19,21 @@ import { TILE_STATE, useShooter, type Tile } from './useShooter';
  */
 export function DriverCapture({ client = getDriverClient(), sample }: { client?: DriverClient; sample?: boolean } = {}) {
   const token = useParams().token ?? '';
+  const { search } = useLocation();
+  const [lang, setLang] = useState<DriverLang>(() => initialLang(search));
+  const t = DRIVER_TEXT[lang];
+  useEffect(() => { const was = document.documentElement.lang; document.documentElement.lang = lang; return () => { document.documentElement.lang = was; }; }, [lang]);
+  const head = (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+      <Brand />
+      <label style={sx.lang}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18" /></svg>
+        <select aria-label={t.lang} value={lang} onChange={(e) => { const l = e.target.value as DriverLang; setLang(l); saveLang(l); }} style={sx.langSelect}>
+          {DRIVER_LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+        </select>
+      </label>
+    </div>
+  );
   const [job, setJob] = useState<DriverJob | null>(null);
   const [bad, setBad] = useState<'link' | 'net' | null>(null);
   const [activeId, setActiveId] = useState('');
@@ -35,7 +51,7 @@ export function DriverCapture({ client = getDriverClient(), sample }: { client?:
     return () => { off = true; };
   }, [client, token, sample, known]);
 
-  if (bad) return <PageShell style={sx.page}><Brand /><p style={{ fontSize: 15 }}>{bad === 'net' ? '読み込めませんでした。電波の届く場所で、もう一度リンクを開いてください。' : 'このリンクは使えません。期限が切れているか、リンクが途中で切れている可能性があります。依頼元へご確認ください。'}</p></PageShell>;
+  if (bad) return <PageShell style={sx.page}>{head}<p style={{ fontSize: 15 }}>{bad === 'net' ? t.badNet : t.badLink}</p></PageShell>;
   if (!job) return <PageShell style={sx.page}>{null}</PageShell>;
 
   const active = job.containers.find((c) => c.id === activeId) ?? job.containers[0];
@@ -56,12 +72,12 @@ export function DriverCapture({ client = getDriverClient(), sample }: { client?:
       <section style={{ ...sx.step, borderColor: ok ? C.teal : C.lineStrong }}>
         <div style={sx.head}>
           <span style={{ ...sx.num, background: ok ? C.teal : C.navy }} aria-hidden="true">{ok ? '✓' : n}</span>
-          <div style={{ minWidth: 0 }}><h2 style={sx.title}>{title}</h2><div style={{ fontSize: 13.5, color: C.text }}>{ok ? `${count(active, k)}枚 届いています` : hint}</div></div>
+          <div style={{ minWidth: 0 }}><h2 style={sx.title}>{title}</h2><div style={{ fontSize: 13.5, color: C.text }}>{ok ? t.arrived(count(active, k)) : hint}</div></div>
           {!shots.length && !ok && <span style={{ marginLeft: 'auto' }}><SlotDiagram slotKey={POD[k]} width={76} /></span>}
         </div>
-        {shots.length > 0 && <Shots tiles={shots} large={k === 'doc'} />}
+        {shots.length > 0 && <Shots t={t} tiles={shots} large={k === 'doc'} />}
         {shots.length > 0 && after}
-        <label style={ok || shots.length ? sx.again : sx.shoot}>{ok || shots.length ? '撮り直す・追加で撮る' : '撮影する'}{cam(POD[k])}</label>
+        <label style={ok || shots.length ? sx.again : sx.shoot}>{ok || shots.length ? t.again : t.shoot}{cam(POD[k])}</label>
       </section>
     );
   };
@@ -69,40 +85,41 @@ export function DriverCapture({ client = getDriverClient(), sample }: { client?:
   return (
     <PageShell style={sx.page}>
       {sample && <SampleNote>配送ドライバーの画面を試せます。写真は送信・保存されません。<a href="/sample" style={{ color: C.teal }}>見本の一覧へ戻る</a></SampleNote>}
-      <Brand />
+      {head}
       {job.containers.length > 1 && (
-        <div role="group" aria-label="配達する貨物" style={sx.tabs}>
+        <div role="group" aria-label={t.tabs} style={sx.tabs}>
           {job.containers.map((c) => <button key={c.id} type="button" aria-pressed={c.id === active.id} onClick={() => setActiveId(c.id)} style={{ ...sx.tab, ...(c.id === active.id ? sx.tabOn : {}) }}>{done(c) ? '✓ ' : ''}{name(c)}</button>)}
         </div>
       )}
       <h1 style={sx.no}>{name(active)}</h1>
-      <div style={{ fontSize: 14, color: C.text }}>{cargoText(job) ?? '配達の記録'}</div>
+      <div style={{ fontSize: 14, color: C.text }}>{cargoText(job) ?? t.fallback}</div>
+      {job.place && <div style={{ marginTop: 8, fontSize: 15, overflowWrap: 'anywhere' }}><span style={{ fontSize: 13, color: C.text }}>{t.msg.place}</span><br /><b>{job.place}</b></div>}
 
-      {step(1, 'cargo', '引き渡した荷物', '届け先に置いた状態で、全体を撮ってください')}
-      {step(2, 'doc', 'サイン済みの受領書', '書類全体とサインが入るように撮ってください',
-        <p style={{ margin: '8px 0 0', fontSize: 13.5 }}>文字とサインは読めますか。ぼやけていたら撮り直してください。</p>)}
+      {step(1, 'cargo', t.cargo, t.cargoHint)}
+      {step(2, 'doc', t.doc, t.docHint,
+        <p style={{ margin: '8px 0 0', fontSize: 13.5 }}>{t.docCheck}</p>)}
 
       <div role="status" style={{ ...sx.status, ...(waiting || !online || failed ? { background: C.cautionTint } : done(active) && !busy ? { background: C.teal, color: C.white } : {}) }}>
-        {failed ? '送れなかった写真があります。もう一度撮ってください。'
-          : waiting || !online ? `電波が弱いため${waiting}枚が残っています。つながったときに、この画面を開いていれば自動で送ります。`
-          : busy ? `あと${busy}枚を送信しています。画面を閉じずにお待ちください。`
-          : done(active) ? <><b style={{ fontSize: 18 }}>配達の記録が届きました</b><div>{rest.length ? `残り${rest.length}件です。上の番号を選んで続けてください。` : 'お疲れさまでした。このまま画面を閉じてください。'}</div></>
-          : '撮った写真は自動で届きます。送信の操作はありません。'}
+        {failed ? t.statusFailed
+          : waiting || !online ? t.statusWaiting(waiting)
+          : busy ? t.statusBusy(busy)
+          : done(active) ? <><b style={{ fontSize: 18 }}>{t.doneTitle}</b><div>{rest.length ? t.doneRest(rest.length) : t.doneText}</div></>
+          : t.statusIdle}
       </div>
 
-      <label style={sx.ng}>傷・数量違いを指摘されたとき、その箇所を撮る{cam(POD.ng)}</label>
-      {of(active, POD.ng).length > 0 && <Shots tiles={of(active, POD.ng)} />}
+      <label style={sx.ng}>{t.ng}{cam(POD.ng)}</label>
+      {of(active, POD.ng).length > 0 && <Shots t={t} tiles={of(active, POD.ng)} />}
     </PageShell>
   );
 }
 
-function Shots({ tiles, large }: { tiles: Tile[]; large?: boolean }) {
+function Shots({ t, tiles, large }: { t: DriverText; tiles: Tile[]; large?: boolean }) {
   return (
     <ul style={{ ...sx.grid, gridTemplateColumns: large ? '1fr' : 'repeat(3, minmax(0, 1fr))' }}>
       {tiles.map((x, i) => (
         <li key={x.id} style={{ minWidth: 0 }}>
-          <img src={x.url} alt="撮った写真" style={{ ...sx.img, ...(large ? { objectFit: 'contain', aspectRatio: 'auto', maxHeight: i ? 120 : 320 } : {}) }} />
-          <span style={{ fontSize: 12, color: x.state === 'sent' ? C.positive : x.state === 'sending' ? C.text : C.negative }}>{TILE_STATE[x.state]}</span>
+          <img src={x.url} alt={t.photoAlt} style={{ ...sx.img, ...(large ? { objectFit: 'contain', aspectRatio: 'auto', maxHeight: i ? 120 : 320 } : {}) }} />
+          <span style={{ fontSize: 12, color: x.state === 'sent' ? C.positive : x.state === 'sending' ? C.text : C.negative }}>{t[x.state]}</span>
         </li>
       ))}
     </ul>
@@ -115,6 +132,8 @@ const sx = {
   tabs: { display: 'flex', gap: 6, overflowX: 'auto' as const, margin: '16px 0 0', paddingBottom: 4 } as const,
   tab: { flexShrink: 0, padding: '10px 14px', fontSize: 14, fontWeight: 700, fontFamily: FONT.sans, border: `1px solid ${C.lineStrong}`, borderRadius: 4, background: C.white, color: C.textStrong, cursor: 'pointer' } as const,
   tabOn: { background: C.navy, borderColor: C.navy, color: C.white } as const,
+  lang: { display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 } as const,
+  langSelect: { fontFamily: FONT.sans, fontSize: 16, fontWeight: 700, padding: '9px 8px', border: `1px solid ${C.navy}`, borderRadius: 4, background: C.white, color: C.textStrong } as const,
   no: { fontSize: 25, margin: '18px 0 2px', overflowWrap: 'anywhere' as const } as const,
   step: { marginTop: 16, padding: 14, border: '1px solid', borderRadius: 4 } as const,
   head: { display: 'flex', gap: 12, alignItems: 'center' } as const,
