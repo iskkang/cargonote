@@ -41,13 +41,13 @@ export function buildRequest(i: RequestInput): string {
   ].filter((l, n, a) => !(l === '' && a[n - 1] === '')).join('\n');
 }
 
-/** 「撮るだけ」の依頼文。項目の説明はせず、開いて撮れば届くことだけを伝える。 */
+/** 「撮るだけ」の依頼文。項目の説明はせず、開いて撮って送ることだけを伝える。 */
 export function buildQuickRequest(i: RequestInput): string {
   return [
     ...head(i), '',
     'お世話になっております。', '下記貨物の写真撮影をお願いいたします。', '',
     ...facts(i), '',
-    '下のリンクをスマートフォンで開いて、写真を撮るだけです。撮った写真は自動で届きます。', 'アプリの登録やログイン、送信の操作は不要です。', i.link, '',
+    '下のリンクをスマートフォンで開いて、写真を撮り、「送信する」を押すだけです。', 'アプリの登録やログインは不要です。', i.link, '',
     '貨物の全体、ラベル、傷んでいる箇所があればその部分をお撮りください。', '何枚でも、何回に分けてもかまいません。',
     i.cutDate && i.flow.group === 'export' ? `${i.flow.deadline}が${shortDate(i.cutDate)}のため、搬入前までにお願いいたします。` : '',
     i.warning ? `※${i.warning}` : '', '',

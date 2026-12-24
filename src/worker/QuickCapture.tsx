@@ -10,12 +10,14 @@ import { Brand, PageShell } from '../ui/kit';
 import { SampleNote } from '../ui/SampleNote';
 import { C, FONT } from '../ui/tokens';
 import type { WorkerBundle, WorkerClient } from './workerClient';
+import { SendFlow } from './SendFlow';
+import { SEND_TEXT } from './sendText';
 import { drainShots } from './sendPhoto';
 import { TILE_STATE, useShooter } from './useShooter';
 
 /**
- * 撮るだけの画面。工程も項目も選ばせず、撮った写真はそのまま事務所へ届く。
- * 送信ボタンを置かないので、いつ閉じてもよい。
+ * 撮るだけの画面。工程も項目も選ばせず、撮った写真を確かめて「送信する」を押すだけ。
+ * 確認、完了の知らせのあとに画面を閉じる。
  */
 export function QuickCapture({ client = getWorkerClient(), sample }: { client?: WorkerClient; sample?: boolean } = {}) {
   const token = useParams().token ?? '';
@@ -23,7 +25,7 @@ export function QuickCapture({ client = getWorkerClient(), sample }: { client?: 
   const [bad, setBad] = useState(false);
   const [activeId, setActiveId] = useState('');
   const [before, setBefore] = useState<Record<string, number>>({});
-  const { tiles, online, known, add } = useShooter({ client, token, sample });
+  const { tiles, online, known, add, remove, send } = useShooter({ client, token, sample });
 
   useEffect(() => {
     let off = false;
@@ -57,7 +59,6 @@ export function QuickCapture({ client = getWorkerClient(), sample }: { client?: 
   const name = (c: Container) => (isPendingNo(c.containerNo) && o.bookingNo ? `${o.bookingNo}${job.containers.length > 1 ? `(${job.containers.indexOf(c) + 1})` : ''}` : c.containerNo);
   const mine = tiles.filter((x) => x.containerId === active.id);
   const sent = (before[active.id] ?? 0) + mine.filter((x) => x.state === 'sent').length;
-  const busy = tiles.filter((x) => x.state === 'sending').length;
   const waiting = tiles.filter((x) => x.state === 'waiting').length;
 
   return (
@@ -83,22 +84,23 @@ export function QuickCapture({ client = getWorkerClient(), sample }: { client?: 
 
       <div role="status" style={{ ...sx.status, ...(waiting || !online ? sx.warn : {}) }}>
         <b style={{ fontSize: 17 }}>{sent}枚 届いています</b>
-        <div>{busy ? `あと${busy}枚を送信しています。画面を閉じずにお待ちください。`
-          : waiting || !online ? `電波が弱いため${waiting}枚が残っています。つながったときに、この画面を開いていれば自動で送ります。`
-          : '撮った写真は自動で届きます。終わったら、このまま画面を閉じてください。'}</div>
+        <div>{waiting || !online ? `電波が弱いため${waiting}枚が残っています。つながったときに、この画面を開いていれば自動で送ります。`
+          : SEND_TEXT.ja.idle}</div>
       </div>
 
       {mine.length > 0 && (
         <ul style={sx.grid}>
           {mine.map((x) => (
-            <li key={x.id} style={{ minWidth: 0 }}>
+            <li key={x.id} style={{ minWidth: 0, position: 'relative' }}>
               <img src={x.url} alt={x.slotKey === DAMAGE_SLOT ? '傷んだ箇所の写真' : '撮った写真'} style={{ ...sx.img, ...(x.slotKey === DAMAGE_SLOT ? { outline: `2px solid ${C.negative}`, outlineOffset: -2 } : {}) }} />
-              <span style={{ fontSize: 12, color: x.state === 'sent' ? C.positive : x.state === 'sending' ? C.text : C.negative }}>{TILE_STATE[x.state]}</span>
+              {x.state !== 'sent' && x.state !== 'sending' && <button type="button" aria-label={SEND_TEXT.ja.remove} onClick={() => remove(x.id)} style={sx.x}>×</button>}
+              <span style={{ fontSize: 12, color: x.state === 'sent' ? C.positive : x.state === 'sending' || x.state === 'ready' ? C.text : C.negative }}>{TILE_STATE[x.state]}</span>
             </li>
           ))}
         </ul>
       )}
       {sample && <p style={sx.foot}><Link to="/sample/work" style={{ color: C.teal }}>項目に沿って撮る画面を見る</Link></p>}
+      <SendFlow tiles={tiles} send={send} t={SEND_TEXT.ja} sample={sample} />
     </PageShell>
   );
 }
@@ -118,5 +120,6 @@ const sx = {
   warn: { background: C.cautionTint } as const,
   grid: { listStyle: 'none', margin: '14px 0 0', padding: 0, display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 } as const,
   img: { display: 'block', width: '100%', aspectRatio: '4 / 3', objectFit: 'cover' as const, borderRadius: 4, background: C.surfaceAlt } as const,
+  x: { position: 'absolute' as const, top: 4, right: 4, width: 36, height: 36, padding: 0, border: 0, borderRadius: 999, background: 'rgba(15,27,38,.78)', color: C.white, fontSize: 22, lineHeight: '36px', cursor: 'pointer' } as const,
   foot: { margin: '26px 0 8px', fontSize: 13.5, textAlign: 'center' as const } as const,
 };

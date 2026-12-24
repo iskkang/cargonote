@@ -5,7 +5,7 @@ import { C, FONT } from './tokens';
 export type CaptureWay = 'quick' | 'guided';
 export interface WayMessage { text: string; url: string }
 const WAYS: { key: CaptureWay; label: string; sub: string }[] = [
-  { key: 'quick', label: '撮るだけ', sub: '開いて撮れば届く。整理は事務所で行う' },
+  { key: 'quick', label: '撮るだけ', sub: '開いて撮り、送信を押すだけ。整理は事務所で行う' },
   { key: 'guided', label: '項目に沿って撮る', sub: '撮る箇所と検品項目を順に案内する' },
 ];
 

@@ -20,7 +20,7 @@ vi.mock('../../src/worker/sendPhoto', () => ({
     await client.insertPhoto(s.token, { containerId: s.containerId, slotKey: s.slotKey, displayPath: 'd', thumbPath: 't', fileHash: 'h', byteSize: 1, capturedAt: s.capturedAt });
   },
 }));
-vi.mock('../../src/worker/offlineQueue', () => ({ enqueueShot: async () => {}, pendingShots: async () => [] }));
+vi.mock('../../src/worker/offlineQueue', () => ({ enqueueShot: async () => {}, pendingShots: async () => [{ id: 'left' }], draftShots: async () => [], dropShot: async () => {} }));
 
 async function job() {
   const repo = createInMemoryAdminRepo();
@@ -33,26 +33,46 @@ const open = (repo: ReturnType<typeof createInMemoryAdminRepo>, token: string) =
 const file = (n: string, t: string) => new File(['x'], n, { type: 'image/jpeg', lastModified: Date.parse(t) });
 beforeEach(() => { send.fail = false; URL.createObjectURL = () => 'blob:x'; });
 
-test('open, shoot, done: photos arrive without choosing anything or pressing send', async () => {
+const yes = () => { fireEvent.click(screen.getByRole('button', { name: /^送信する/ })); fireEvent.click(screen.getByRole('button', { name: 'はい、送信する' })); };
+
+test('nothing is uploaded until send is confirmed; then success, OK, and the page closes', async () => {
   const { repo, workerToken, sum } = await job();
+  const close = vi.spyOn(window, 'close').mockImplementation(() => {});
   open(repo, workerToken);
   const camera = await screen.findByLabelText('写真を撮る');
-  expect(screen.queryByRole('button', { name: /提出|送信/ })).toBeNull();
+  expect(screen.getByRole('button', { name: '写真を撮ると送信できます' })).toBeDisabled();
   fireEvent.change(camera, { target: { files: [file('a.jpg', '2026-12-20T01:00:00Z')] } });
-  fireEvent.change(screen.getByLabelText('アルバムから選ぶ'), { target: { files: [file('b.jpg', '2026-12-21T01:00:00Z'), file('c.jpg', '2026-12-21T02:00:00Z')] } });
-  expect(await screen.findByText('3枚 届いています')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('アルバムから選ぶ'), { target: { files: [file('b.jpg', '2026-12-21T01:00:00Z'), file('c.jpg', '2026-12-21T02:00:00Z'), file('d.jpg', '2026-12-21T03:00:00Z')] } });
+  expect(await screen.findAllByText('未送信')).toHaveLength(4);
+  fireEvent.click(screen.getAllByRole('button', { name: 'この写真を消す' })[0]);
+  fireEvent.click(screen.getByRole('button', { name: '送信する(3枚)' }));
+  expect(screen.getByRole('dialog', { name: '3枚の写真を送信しますか?' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'いいえ' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect((await sum()).freeCount).toBe(0);
+  yes();
+  expect(await screen.findByRole('dialog', { name: '問題なく送信できました' })).toBeInTheDocument();
   const s = await sum();
-  expect(s.freeCount).toBe(3);
-  expect(boardStatus(s).label).toBe('review');
+  expect(s.freeCount).toBe(3); expect(boardStatus(s).label).toBe('review');
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '確認' }));
+  expect(close).toHaveBeenCalledOnce();
+  expect(screen.getByRole('dialog', { name: '送信が完了しました' })).toBeInTheDocument();
+  close.mockRestore();
 });
 
-test('a photo that could not be sent is kept and shown as waiting', async () => {
-  const { repo, workerToken } = await job();
+test('photos that could not be sent are never reported as success, and can be sent again', async () => {
+  const { repo, workerToken, sum } = await job();
   send.fail = true;
   open(repo, workerToken);
   fireEvent.change(await screen.findByLabelText('写真を撮る'), { target: { files: [file('a.jpg', '2026-12-20T01:00:00Z')] } });
-  expect(await screen.findByText('電波待ち')).toBeInTheDocument();
-  expect(screen.getByText('0枚 届いています')).toBeInTheDocument();
+  yes();
+  expect(await screen.findByRole('dialog', { name: '1枚を送信できませんでした' })).toBeInTheDocument();
+  expect(screen.getByText('電波待ち')).toBeInTheDocument();
+  send.fail = false;
+  fireEvent.click(screen.getByRole('button', { name: 'もう一度送信する' }));
+  expect(await screen.findByRole('dialog', { name: '問題なく送信できました' })).toBeInTheDocument();
+  expect((await sum()).freeCount).toBe(1);
 });
 
 test('the link stops working once the report is issued, and works again after it is withdrawn', async () => {
@@ -87,7 +107,7 @@ test('office can assign, exclude and restore photos; the report groups the rest 
 
 test('request text asks only to open and shoot', () => {
   const t = buildQuickRequest({ company: 'A社', person: null, kind: 'warehouse', flow: FLOWS.export_air, cargo: null, nos: ['IN-1'], requiredCount: 6, bookingNo: null, vessel: null, cutDate: '2027-01-08', warning: null, link: 'https://x.test/p/T' });
-  expect(t).toContain('写真を撮るだけです'); expect(t).toContain('搬入期限が1/8(金)'); expect(t).not.toContain('6枚');
+  expect(t).toContain('「送信する」を押すだけです'); expect(t).toContain('搬入期限が1/8(金)'); expect(t).not.toContain('6枚');
 });
 
 test('album photos keep their own time; a missing or future time falls back to now', () => {
