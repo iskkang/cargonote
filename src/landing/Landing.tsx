@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Brand } from '../ui/kit';
+import { BrandKana } from '../ui/kit';
 import { SlotDiagram } from '../ui/SlotDiagram';
 import { HeroScene } from './HeroScene';
 import { SampleBoard } from './SampleBoard';
@@ -36,7 +36,7 @@ export function Landing() {
   return (
     <div className="lp">
       <header className="lp-head"><div className="lp-in">
-        <Brand />
+        <BrandKana />
         <nav aria-label="メニュー">
           <a href="/sample">見本</a><a href="#shots">確認する内容</a><a href="#qa">よくあるご質問</a>
           <button type="button" className="lp-btn lp-btn-line" onClick={() => nav('/admin')}>ログイン</button>
