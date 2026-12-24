@@ -15,8 +15,9 @@ function renderLanding() {
 
 test('covers the whole warehouse flow and labels the sample as fictional', () => {
   renderLanding();
-  expect(screen.getByRole('heading', { level: 1, name: /倉庫に入ってから出るまで/ })).toBeInTheDocument();
-  expect(screen.getByText(/架空のデータ/)).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: /リンクひとつで受け取る/ })).toBeInTheDocument();
+  expect(screen.getAllByText(/架空のデータ/).length).toBeGreaterThan(1);
+  expect(screen.getByRole('link', { name: '見本を見る' })).toHaveAttribute('href', '/sample');
   expect(screen.getByRole('heading', { name: 'バンニング' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: '輸出・航空' }));
   expect(screen.getByRole('heading', { name: '空港へ搬出' })).toBeInTheDocument();

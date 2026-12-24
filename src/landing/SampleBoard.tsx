@@ -17,7 +17,7 @@ const ROWS: { cut: number; no: string; cust: string; cargo: string; flow: FlowKe
 export function SampleBoard() {
   return (
     <>
-      <p className="lp-cap"><span>事務所の作業一覧。CUT や搬入期限の近い順に並びます。</span><span>画面例(架空のデータです)</span></p>
+      <p className="lp-cap"><span>画面例(架空のデータです)</span></p>
       <table className="wb-table">
         <thead><tr><th>期限</th><th>番号</th><th className="opt">貨物</th><th>工程</th><th className="opt">検品</th></tr></thead>
         <tbody>{ROWS.map((r) => {
