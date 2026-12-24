@@ -1,7 +1,7 @@
 import { makeVariants } from '../lib/image';
 import { POD, isPod } from '../domain/pod';
 import { sha256Hex } from '../lib/hash';
-import { supabase } from '../lib/supabase';
+import { linkClient } from '../lib/supabase';
 import type { WorkerClient } from './workerClient';
 import { uploadSlotPhoto } from './uploadPhoto';
 import { markShotUploaded, pendingShots } from './offlineQueue';
@@ -13,7 +13,7 @@ export async function sendPhoto(client: Pick<WorkerClient, 'insertPhoto'>, s: Sh
   await uploadSlotPhoto(s.blob, { slotKey: s.slotKey, containerId: s.containerId }, {
     // 受領書は細かい文字とサインを読むので、大きめに残す。
     makeVariants: (b) => makeVariants(b, s.slotKey === POD.doc ? 2400 : 1600), sha256Hex,
-    storage: { upload: (path, body, opts) => supabase.storage.from('captures').upload(path, body, opts) },
+    storage: { upload: (path, body, opts) => linkClient.storage.from('captures').upload(path, body, opts) },
     insertPhoto: async (p) => {
       const key = `${p.containerId}:${p.slotKey}:${p.fileHash}`;
       if (known?.has(key)) return;

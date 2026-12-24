@@ -1,6 +1,6 @@
 import type { AdminRepo, NewPhoto } from '../admin/repo';
 import { POD } from '../domain/pod';
-import { supabase } from '../lib/supabase';
+import { linkClient } from '../lib/supabase';
 
 export interface DriverCargo { id: string; no: string; cargo: number; doc: number }
 export interface DriverJob { place: string | null; bookingNo: string | null; cargoName: string | null; cargoQty: number | null; cargoUnit: string | null; containers: DriverCargo[] }
@@ -12,7 +12,7 @@ export interface DriverClient {
 type RpcFn = (name: string, params: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
 const s = (v: unknown) => (typeof v === 'string' ? v : null);
 
-export function createSupabaseDriverClient(rpc: RpcFn = (n, p) => supabase.rpc(n, p) as unknown as ReturnType<RpcFn>): DriverClient {
+export function createSupabaseDriverClient(rpc: RpcFn = (n, p) => linkClient.rpc(n, p) as unknown as ReturnType<RpcFn>): DriverClient {
   return {
     async bootstrap(token) {
       const { data, error } = await rpc('driver_bootstrap', { p_token: token });

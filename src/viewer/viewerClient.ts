@@ -1,6 +1,6 @@
 import type { AdminRepo } from '../admin/repo';
 import type { ViewerManifest } from '../domain/viewer';
-import { supabase } from '../lib/supabase';
+import { linkClient } from '../lib/supabase';
 
 export interface ViewerClient {
   bootstrap(token: string): Promise<ViewerManifest | null>;
@@ -11,7 +11,7 @@ export interface Received { hash: string; receivedAt: string }
 
 type RpcFn = (name: string, params: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
 
-export function createSupabaseViewerClient(rpc: RpcFn = (n, p) => supabase.rpc(n, p) as unknown as ReturnType<RpcFn>): ViewerClient {
+export function createSupabaseViewerClient(rpc: RpcFn = (n, p) => linkClient.rpc(n, p) as unknown as ReturnType<RpcFn>): ViewerClient {
   return {
     async bootstrap(token) {
       const { data, error } = await rpc('viewer_bootstrap', { p_token: token });

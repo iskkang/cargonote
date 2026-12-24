@@ -9,3 +9,8 @@ const key = (import.meta.env.VITE_SUPABASE_ANON_KEY as string) || 'placeholder-a
 export const supabase = createClient(url, key, {
   auth: { persistSession: true },
 });
+
+/** リンクで開く画面(作業者・ドライバー・レポート)用。同じ端末で事務所にログインしていても、その人の操作として記録しない。 */
+export const linkClient = createClient(url, key, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'concheck-link' },
+});
