@@ -35,6 +35,10 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
     } catch { /* best-effort — an audit failure must never block the action */ }
   }
   return {
+    async getCompanyName() {
+      // 自分の会社の行だけが返る。表がまだ無い・通信できないときは、画面を止めない。
+      try { const [row] = await db.select('organizations'); return row ? String(row.name) : null; } catch { return undefined; }
+    },
     async listCustomers() {
       return (await db.select('customers')).map(rowToCustomer);
     },
@@ -116,9 +120,10 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       const cs = await db.select('containers', { col: 'work_order_id', val: id });
       const rows = (await Promise.all(cs.map((c) => db.select('photos', { col: 'container_id', val: String(c.id) })))).flat();
       const files = rows.flatMap((r) => [r.display_path, r.thumb_path, r.original_path]).filter((x): x is string => typeof x === 'string' && !!x);
-      await db.delete('work_orders', { col: 'id', val: id });
-      // 記録を消したあとで写真ファイルも消す。失敗しても作業の削除は成立させる。
+      // 写真ファイルを先に消す。自分の会社の写真かどうかは記録を見て判断されるので、記録が先に消えると消せなくなる。
+      // 失敗しても作業の削除は成立させる。
       if (files.length) try { await supabase.storage.from('captures').remove([...new Set(files)]); } catch { /* best-effort */ }
+      await db.delete('work_orders', { col: 'id', val: id });
     },
     async getByWorkerToken(token: string) {
       const links = await db.select('share_links', { col: 'token', val: token });

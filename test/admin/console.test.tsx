@@ -1,5 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { AdminConsole } from '../../src/admin/AdminConsole';
+import { createInMemoryAdminRepo } from '../../src/admin/repo';
 
 test('opens on the list of unfinished jobs', async () => {
   render(<AdminConsole />);
@@ -38,4 +39,13 @@ test('レポート nav shows the published-reports list', async () => {
   render(<AdminConsole />);
   fireEvent.click(screen.getByRole('button', { name: /レポート/ }));
   expect(await screen.findByText(/発行されたレポートがありません/)).toBeInTheDocument();
+});
+
+test('shows the company name, and explains itself when the account has no company', async () => {
+  const { unmount } = render(<AdminConsole repo={{ ...createInMemoryAdminRepo(), getCompanyName: async () => 'テスト倉庫' }} />);
+  expect(await screen.findByText('テスト倉庫')).toBeInTheDocument();
+  unmount();
+  render(<AdminConsole repo={{ ...createInMemoryAdminRepo(), getCompanyName: async () => null }} />);
+  expect(await screen.findByRole('heading', { name: '会社が登録されていません' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '作業を登録' })).toBeNull();
 });

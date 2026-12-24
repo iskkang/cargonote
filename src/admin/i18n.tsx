@@ -6,6 +6,7 @@ export type AdminLang = 'ja';
 export const ADMIN_LANGS: { code: AdminLang; label: string }[] = [{ code: 'ja', label: '日本語' }];
 
 const ja = {
+  noCompany: { title: '会社が登録されていません', text: 'このアカウントは、まだどの会社にも登録されていません。ConCheck の担当者に、次のメールアドレスをお知らせください。' },
   nav: { home: '進行中の作業', new: '作業を登録', export: '輸出', import: '輸入', stock: '保管中の貨物', delivery: '配送・受領書', customers: '取引先', reports: '発行済みレポート', load: '積付計算', sample: '見本を送る' },
   load: { title: '積付計算', sub: '貨物リストから 20/40/40HQ の積載率と必要コンテナ本数を試算します。', addRow: '＋ 貨物を追加', name: '品名', qty: '数量', dimsCm: '寸法 L・W・H (cm)', weight: '重量(kg)', stack: '積み重ね', util: '想定積載率', results: '積付の試算', totalCbm: '総容積', totalWeight: '総重量', totalQty: '総数量', needed: '必要コンテナ', fill: '積載率', bindVol: '容積で決まる', bindWt: '重量で決まる', maxUnits: '1本あたり最大', unit: '本', recommended: '推奨', notFit: '寸法超過', freight: '運賃(1本あたり・任意)', empty: '貨物を追加すると結果が出ます。', disclaimer: '容積と重量にもとづく試算です。実際の積載率は貨物の形状や積み重ねの制約に左右されます。', remove: '削除', view3d: '3D 積付図', rotate: '回転', packed: '積付済み', unplaced: '未積付', cap: '表示は上位のみ', upload: 'Excel・CSV を取り込む', uploadHint: '列: 品名・数量・L・W・H・重量・積み重ね(任意)', color: '色', lay: '横倒し', maxLayers: '最大段数', maxLayersHint: '0 = 無制限', cog: '重心', cogL: '長さ方向', cogW: '幅方向', cogOk: 'バランス良好', cogWarn: '偏りに注意', createJob: 'この積付で作業を作成', maxW: '上に載る重量', maxH: '積み上げ高さ', maxWHint: 'この貨物の上に載せられる最大重量(kg)。空欄で無制限', maxHHint: 'この貨物の上にさらに積める高さ(cm)。空欄で無制限', gap: '積付の余裕', gapHint: 'エアバッグ・合板など貨物間の隙間(cm)。各貨物の縦横に反映', free: '余裕', axisH: '高さ' },
   role: '事務所管理者', signOut: 'ログアウト', menu: 'メニュー',

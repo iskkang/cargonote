@@ -21,7 +21,7 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.2.0",
+    "@electric-sql/pglite": "^0.6.4",
     "@testing-library/jest-dom": "^6.4.8",
     "@testing-library/react": "^16.0.1",
     "@types/react": "^18.3.5",

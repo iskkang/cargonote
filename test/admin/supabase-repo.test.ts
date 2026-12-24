@@ -1,4 +1,5 @@
 import { createSupabaseAdminRepo } from '../../src/admin/supabaseRepo';
+import { supabase } from '../../src/lib/supabase';
 import type { DbPort, Row, Filter } from '../../src/admin/db';
 
 // In-memory fake DbPort: tables keyed by name; insert assigns an id when missing.
@@ -109,4 +110,20 @@ test('updateCustomer updates and deleteCustomer removes', async () => {
   expect(u.name).toBe('B');
   await repo.deleteCustomer('c1');
   expect((await repo.listCustomers()).length).toBe(0);
+});
+
+test('getCompanyName: own company, no company, and a database without the table', async () => {
+  expect(await createSupabaseAdminRepo(memPort({ organizations: [{ id: 'o', name: 'MTL Japan' }] })).getCompanyName()).toBe('MTL Japan');
+  expect(await createSupabaseAdminRepo(memPort({ organizations: [] })).getCompanyName()).toBeNull();
+  const broken = { ...memPort(), select: async () => { throw new Error('relation does not exist'); } };
+  expect(await createSupabaseAdminRepo(broken).getCompanyName()).toBeUndefined();
+});
+
+test('photo files are removed while the job still exists', async () => {
+  const log: string[] = [];
+  const db = memPort({ work_orders: [{ id: 'wo1' }], containers: [{ id: 'c', work_order_id: 'wo1' }], photos: [{ id: 'p', container_id: 'c', display_path: 'containers/c/a.webp' }] });
+  const spy = vi.spyOn(supabase.storage, 'from').mockReturnValue({ remove: async () => { log.push('files'); return { data: [], error: null }; } } as never);
+  await createSupabaseAdminRepo({ ...db, delete: async (t, m) => { log.push(t); return db.delete(t, m); } }).deleteWorkOrder('wo1');
+  spy.mockRestore();
+  expect(log).toEqual(['files', 'work_orders']);
 });
