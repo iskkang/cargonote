@@ -21,6 +21,7 @@ export function rowToWorkOrder(r: Row): WorkOrder {
     shipperLabel: strOrNull(r.shipper_label),
     plannedContainerType: strOrNull(r.planned_container_type),
     plannedContainerCount: r.planned_container_count == null ? null : Number(r.planned_container_count),
+    bookingNo: strOrNull(r.booking_no), vessel: strOrNull(r.vessel), cutDate: strOrNull(r.cut_date),
   };
 }
 

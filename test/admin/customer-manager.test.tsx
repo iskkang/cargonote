@@ -16,8 +16,8 @@ test('shows a blocking message when deleting a referenced customer', async () =>
   const repo = createInMemoryAdminRepo();
   const spy = vi.spyOn(window, 'confirm').mockReturnValue(true);
   render(<CustomerManager repo={repo} />);
-  await screen.findByText(/MTL ウラジオストク支店/);
-  const row = screen.getByText(/MTL ウラジオストク支店/).closest('[data-testid="customer-row"]')!;
+  await screen.findByText(/サンプル商事/);
+  const row = screen.getByText(/サンプル商事/).closest('[data-testid="customer-row"]')!;
   fireEvent.click(row.querySelector('button:last-of-type') as HTMLButtonElement);
   expect(await screen.findByText(/削除できません/)).toBeInTheDocument();
   spy.mockRestore();

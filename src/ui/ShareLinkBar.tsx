@@ -68,7 +68,7 @@ const sx = {
   row: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' as const, marginTop: 6 } as const,
   btn: { width: 36, height: 36, borderRadius: 999, border: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', textDecoration: 'none' } as const,
   url: { fontFamily: FONT.sans, fontSize: 12, color: C.text, wordBreak: 'break-all' as const, marginLeft: 4 } as const,
-  qrCard: { marginTop: 12, display: 'inline-flex', flexDirection: 'column' as const, alignItems: 'center', gap: 8, padding: 14, background: C.white, border: `1px solid ${C.line}`, borderRadius: 12 } as const,
+  qrCard: { marginTop: 12, display: 'inline-flex', flexDirection: 'column' as const, alignItems: 'center', gap: 8, padding: 14, background: C.white, border: `1px solid ${C.line}`, borderRadius: 4 } as const,
   qrHint: { fontFamily: FONT.sans, fontSize: 12, color: C.text } as const,
   note: { fontFamily: FONT.sans, fontSize: 12, color: C.teal, marginTop: 8 } as const,
 };

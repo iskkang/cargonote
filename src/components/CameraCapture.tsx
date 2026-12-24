@@ -19,7 +19,7 @@ export function CameraCapture({ mode, onCapture }: { mode: 'input' | 'stream'; o
 
   if (mode === 'input') {
     return (
-      <label style={{ display: 'inline-block', background: '#01888F', color: '#fff', padding: '12px 18px', borderRadius: 10, fontWeight: 600 }}>
+      <label style={{ display: 'inline-block', background: '#01888F', color: '#fff', padding: '12px 18px', borderRadius: 4, fontWeight: 700 }}>
         写真を撮影
         <input ref={inputRef} type="file" accept="image/*" capture="environment" hidden multiple
           onChange={(e) => { Array.from(e.target.files ?? []).forEach(onCapture); e.target.value = ''; }} />
@@ -28,7 +28,7 @@ export function CameraCapture({ mode, onCapture }: { mode: 'input' | 'stream'; o
   }
   return (
     <div>
-      <video ref={videoRef} playsInline style={{ width: '100%', maxWidth: 360, borderRadius: 12, background: '#000' }} />
+      <video ref={videoRef} playsInline style={{ width: '100%', maxWidth: 360, borderRadius: 4, background: '#000' }} />
       {!streaming
         ? <button aria-label="カメラを起動" onClick={startStream}>カメラを起動</button>
         : <button aria-label="写真を撮影" onClick={shootFromStream}>撮影</button>}

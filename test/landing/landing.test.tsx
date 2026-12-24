@@ -13,24 +13,17 @@ function renderLanding() {
   );
 }
 
-test('shows the product intro and the three roles', () => {
+test('explains the job, labels the sample as fictional, and lists the 8 container shots', () => {
   renderLanding();
-  expect(screen.getByText(/リンク一つで完結/)).toBeInTheDocument();
-  expect(screen.getByText(/作業者 · 現場/)).toBeInTheDocument();
-  expect(screen.getByText(/管理者 · 事務所/)).toBeInTheDocument();
-  expect(screen.getByText(/受取側 · 荷主/)).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: /CUT までにそろえる/ })).toBeInTheDocument();
+  expect(screen.getByText(/架空のデータ/)).toBeInTheDocument();
+  expect(screen.getByText('CSC プレート')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: /倉庫作業/ }));
+  expect(screen.getByText('ケースマーク')).toBeInTheDocument();
 });
 
 test('login button navigates to /admin', () => {
   renderLanding();
-  fireEvent.click(screen.getAllByRole('button', { name: /管理者ログイン/ })[0]);
+  fireEvent.click(screen.getByRole('button', { name: 'ログイン' }));
   expect(screen.getByText('ADMIN CONSOLE')).toBeInTheDocument();
-});
-
-test('shows product screens, a home logo, and a toggling FAQ', () => {
-  renderLanding();
-  expect(screen.getByText(/管理ダッシュボード/)).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'ホームへ' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /受取側にもログインが必要ですか/ }));
-  expect(screen.getByText(/発行されたリンク一つで/)).toBeInTheDocument();
 });

@@ -2,11 +2,21 @@ import type { AdminRepo, NewPhoto, NewWorkOrder } from './repo';
 import type { DbPort } from './db';
 import { parseTemplate, type RawTemplateRow } from '../domain/template';
 import { rowToContainer, rowToCustomer, rowToPhoto, rowToWorkOrder } from './supabaseMappers';
+import { kindOf } from '../domain/workKind';
 import { randomToken } from './token';
 import type { WorkOrderReview } from '../domain/review';
 import { latestPerSlot, DAMAGE_SLOT } from '../domain/review';
 import type { ViewerManifest } from '../domain/viewer';
 import { supabase } from '../lib/supabase';
+
+/** 船積み情報の列。未入力なら送らない(列が無い環境でも作業を作れるようにするため)。 */
+function shipping(i: { bookingNo?: string | null; vessel?: string | null; cutDate?: string | null }) {
+  const out: Record<string, unknown> = {};
+  if (i.bookingNo !== undefined) out.booking_no = i.bookingNo;
+  if (i.vessel !== undefined) out.vessel = i.vessel;
+  if (i.cutDate !== undefined) out.cut_date = i.cutDate;
+  return out;
+}
 
 export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
   async function audit(entityId: string, action: string, detail?: Record<string, unknown>) {
@@ -56,14 +66,14 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       return orders.map((o) => {
         const tpl = templates.find((t) => t.id === o.templateId);
         const reqKeys = new Set(tpl ? tpl.requiredPhotos.filter((s) => s.required).map((s) => s.key) : []);
-        const required = reqKeys.size || (tpl?.minCount ?? 0);
         const conts = containers.filter((c) => c.workOrderId === o.id);
+        const required = (reqKeys.size || (tpl?.minCount ?? 0)) * Math.max(conts.length, 1);
         const cids = new Set(conts.map((c) => c.id));
         const mine = photos.filter((p) => cids.has(p.containerId) && p.status === 'uploaded' && p.slotKey);
-        const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => p.slotKey));
+        const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => `${p.containerId}:${p.slotKey}`));
         const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT).length;
         const containerNo = conts.length ? conts[0].containerNo + (conts.length > 1 ? ` ほか${conts.length - 1}件` : '') : '—';
-        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, containerNo, requiredCount: required, capturedCount: captured.size, damageCount };
+        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), containerNo, requiredCount: required, capturedCount: captured.size, damageCount };
       });
     },
     async createWorkOrder(input: NewWorkOrder) {
@@ -71,6 +81,7 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
         customer_id: input.customerId, template_id: input.templateId, work_date: input.workDate,
         status: 'sent', assignee_name: input.assigneeName, assignee_contact: input.assigneeContact, assignee_email: input.assigneeEmail ?? null,
         planned_container_type: input.plannedContainerType ?? null, planned_container_count: input.plannedContainerCount ?? null,
+        ...shipping(input),
       });
       if (!orderRow) throw new Error('work_order insert returned no row (check RLS select policy)');
       const order = rowToWorkOrder(orderRow);
@@ -85,6 +96,7 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
     async updateWorkOrder(id: string, input) {
       const [row] = await db.update('work_orders', { col: 'id', val: id }, {
         assignee_name: input.assigneeName, assignee_contact: input.assigneeContact, work_date: input.workDate,
+        ...shipping(input),
       });
       if (!row) throw new Error('work_order update returned no row');
       return rowToWorkOrder(row);
@@ -105,6 +117,16 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       const template = parseTemplate(tplRow as unknown as RawTemplateRow);
       const containers = (await db.select('containers', { col: 'work_order_id', val: order.id })).map(rowToContainer);
       return { order, template, containers };
+    },
+    async getWorkerToken(id: string) {
+      const links = await db.select('share_links', { col: 'work_order_id', val: id });
+      const link = links.find((l) => l.kind === 'worker' && l.revoked !== true);
+      return link ? String(link.token) : null;
+    },
+    async updateContainer(containerId, input) {
+      await db.update('containers', { col: 'id', val: containerId }, {
+        ...(input.containerNo ? { container_no: input.containerNo } : {}), seal_no: input.sealNo,
+      });
     },
     async insertPhoto(p: NewPhoto) {
       await db.insert('photos', {

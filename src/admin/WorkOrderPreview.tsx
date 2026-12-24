@@ -1,5 +1,8 @@
 import { Card } from '../ui/kit';
 import { useT } from './i18n';
+import { SlotDiagram } from '../ui/SlotDiagram';
+import { slotLabel } from '../domain/slotText';
+import { shortDate } from '../domain/cut';
 import { C, FONT } from '../ui/tokens';
 
 export interface WorkOrderPreviewData {
@@ -8,25 +11,31 @@ export interface WorkOrderPreviewData {
   carrier: string | null;
   containerNos: string[];
   requiredCount: number;
+  slotKeys: string[]; bookingNo: string; vessel: string; cutDate: string;
 }
 
 export function WorkOrderPreview({ data }: { data: WorkOrderPreviewData }) {
   const t = useT();
-  const firstNo = data.containerNos[0] || 'CONTAINER No.';
+  const firstNo = data.containerNos[0] || '番号';
   const extra = data.containerNos.length > 1 ? ` ほか${data.containerNos.length - 1}件` : '';
   return (
-    <Card dark style={{ padding: 0, overflow: 'hidden' }}>
+    <Card style={{ padding: 0, overflow: 'hidden' }}>
       <div style={sx.header}>{t.preview.head}</div>
       <div style={{ padding: 18 }}>
         <div style={sx.plate}>
-          <div style={sx.plateLabel}>CONTAINER No.</div>
           <div style={sx.plateNo}>{firstNo}{extra}</div>
         </div>
-        <Row label={t.preview.type} value={data.route ? t.preview.inspect(data.route) : '—'} />
+        <Row label={t.preview.type} value={data.route || '—'} />
         <Row label={t.preview.customer} value={data.customerName || '—'} />
-        <Row label={t.preview.carrier} value={data.carrier || '—'} />
+        {data.carrier && <Row label={t.preview.carrier} value={data.carrier} />}
+        {data.bookingNo && <Row label={t.create.booking} value={data.bookingNo} />}
+        {data.vessel && <Row label={t.create.vessel} value={data.vessel} />}
+        {data.cutDate && <Row label={t.create.cut} value={shortDate(data.cutDate)} />}
         <div style={sx.divider} />
         <Row label={t.preview.needPhotos} value={`${data.requiredCount}${t.preview.unit}`} strong />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 10 }}>
+          {data.slotKeys.map((k) => <div key={k} style={{ background: C.surfaceAlt, padding: 5 }}><SlotDiagram slotKey={k} width="100%" title={slotLabel(k)} /></div>)}
+        </div>
         <div style={sx.hint}>{t.preview.hint}</div>
       </div>
     </Card>
@@ -37,19 +46,19 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   return (
     <div style={sx.row}>
       <span style={sx.rowLabel}>{label}</span>
-      <span style={{ ...sx.rowValue, color: strong ? C.tealBright : C.onDark, fontWeight: strong ? 800 : 600 }}>{value}</span>
+      <span style={{ ...sx.rowValue, color: strong ? C.tealStrong : C.textStrong, fontWeight: strong ? 800 : 600 }}>{value}</span>
     </div>
   );
 }
 
 const sx = {
-  header: { background: C.brandNavy, color: C.onDark, fontFamily: FONT.sans, fontSize: 12, fontWeight: 700, padding: '10px 18px' } as const,
-  plate: { background: '#16242F', borderLeft: `4px solid ${C.teal}`, borderRadius: 10, padding: '12px 14px', marginBottom: 16 } as const,
-  plateLabel: { fontFamily: FONT.sans, fontSize: 10, letterSpacing: '.12em', color: C.onDarkDim, marginBottom: 4 } as const,
-  plateNo: { fontFamily: FONT.sans, fontWeight: 800, fontSize: 20, letterSpacing: '.06em', color: C.onDark } as const,
+  header: { background: C.surfaceAlt, color: C.textStrong, fontFamily: FONT.sans, fontSize: 12, fontWeight: 700, padding: '10px 18px' } as const,
+  plate: { background: C.surfaceAlt, borderLeft: `4px solid ${C.teal}`, borderRadius: 4, padding: '12px 14px', marginBottom: 16 } as const,
+  plateLabel: { fontFamily: FONT.sans, fontSize: 10, letterSpacing: '.12em', color: C.text, marginBottom: 4 } as const,
+  plateNo: { fontFamily: FONT.sans, fontWeight: 700, fontSize: 20, letterSpacing: '.06em', color: C.textStrong } as const,
   row: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 0', fontFamily: FONT.sans } as const,
-  rowLabel: { fontSize: 13, color: C.onDarkDim } as const,
-  rowValue: { fontSize: 13, color: C.onDark, fontWeight: 600 } as const,
-  divider: { height: 1, background: 'rgba(159,178,194,.18)', margin: '8px 0' } as const,
-  hint: { fontSize: 11, color: C.onDarkDim, marginTop: 14, lineHeight: 1.6, fontFamily: FONT.sans } as const,
+  rowLabel: { fontSize: 13, color: C.text } as const,
+  rowValue: { fontSize: 13, color: C.textStrong, fontWeight: 700 } as const,
+  divider: { height: 1, background: C.line, margin: '8px 0' } as const,
+  hint: { fontSize: 12, color: C.text, marginTop: 14, lineHeight: 1.6, fontFamily: FONT.sans } as const,
 };

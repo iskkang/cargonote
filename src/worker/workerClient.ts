@@ -10,6 +10,7 @@ export interface WorkerClient {
   bootstrap(token: string): Promise<WorkerBundle | null>;
   insertPhoto(token: string, p: NewPhoto): Promise<void>;
   listPhotos(token: string, containerId: string): Promise<Photo[]>;
+  updateContainer(token: string, containerId: string, input: { containerNo: string; sealNo: string | null }): Promise<void>;
 }
 
 type RpcFn = (name: string, params: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
@@ -35,6 +36,12 @@ export function createSupabaseWorkerClient(rpc: RpcFn = (n, p) => supabase.rpc(n
       });
       if (error) throw new Error(error.message);
     },
+    async updateContainer(token, containerId, input) {
+      const { error } = await rpc('worker_update_container', {
+        p_token: token, p_container_id: containerId, p_container_no: input.containerNo, p_seal_no: input.sealNo,
+      });
+      if (error) throw new Error(error.message);
+    },
     async listPhotos(token, containerId) {
       const { data, error } = await rpc('worker_list_photos', { p_token: token, p_container_id: containerId });
       if (error) throw new Error(error.message);
@@ -50,6 +57,7 @@ export function createInMemoryWorkerClient(repo: AdminRepo): WorkerClient {
       return r ? { order: r.order, template: r.template, containers: r.containers } : null;
     },
     async insertPhoto(_token, p) { await repo.insertPhoto(p); },
+    async updateContainer(_token, containerId, input) { await repo.updateContainer(containerId, input); },
     async listPhotos(_token, containerId) { return repo.listPhotos(containerId); },
   };
 }

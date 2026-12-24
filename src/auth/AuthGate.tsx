@@ -9,7 +9,7 @@ export function AuthGate({ children, deps = defaultAuthDeps }: { children: React
     return deps.onAuthChange((signedIn) => setState(signedIn ? 'in' : 'out'));
   }, [deps]);
 
-  if (state === 'loading') return <main style={{ minHeight: '100vh', background: '#D7DEE5' }} />;
+  if (state === 'loading') return <main style={{ minHeight: '100vh', background: '#F1F3F5' }} />;
   if (state === 'out') return <Login deps={deps} />;
   return <>{children}</>;
 }

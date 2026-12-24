@@ -49,7 +49,7 @@ test('checklist rows show Japanese text by key even when the stored label is Kor
         requiredPhotos: [slot('empty', '빈 컨테이너', '번호 보이게'), slot('seal', '씰 근접', '씰 번호 판독 가능하게')] },
       containers: [{ id: 'c1', containerNo: 'TEST0000001' }],
     }),
-    listPhotos: async () => [],
+    listPhotos: async () => [], updateContainer: async () => {},
   };
   render(
     <MemoryRouter initialEntries={['/c/tok']}>
@@ -61,4 +61,28 @@ test('checklist rows show Japanese text by key even when the stored label is Kor
   expect(await screen.findByText('空コンテナ')).toBeInTheDocument();
   expect(screen.getByText('シール番号が読み取れるように')).toBeInTheDocument();
   expect(screen.queryByText(/빈 컨테이너|씰 근접|번호 보이게/)).toBeNull();
+});
+
+test('worker enters container and seal numbers', async () => {
+  const saved: unknown[] = [];
+  const client = {
+    bootstrap: async () => ({
+      order: { id: 'o1', assigneeName: '', workDate: null },
+      template: { id: 't1', name: 'x', carrier: null, route: '輸出', anchorType: 'container_no', minCount: 0, warningText: null, rules: {}, requiredPhotos: [] },
+      containers: [{ id: 'c1', containerNo: '番号未定', sealNo: null }],
+    }),
+    listPhotos: async () => [], updateContainer: async (...a: unknown[]) => { saved.push(a); },
+  };
+  render(
+    <MemoryRouter initialEntries={['/c/tok']}>
+      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+      <Routes><Route path="/c/:token" element={<WorkerCapture client={client as any} />} /></Routes>
+    </MemoryRouter>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: /撮影を開始/ }));
+  fireEvent.change(await screen.findByLabelText(/コンテナ番号/), { target: { value: 'smpu 1002340' } });
+  fireEvent.change(screen.getByLabelText(/シール番号/), { target: { value: 'SL1' } });
+  fireEvent.click(screen.getByRole('button', { name: '番号を保存' }));
+  expect(await screen.findByText('保存しました。')).toBeInTheDocument();
+  expect(saved).toEqual([['tok', 'c1', { containerNo: 'SMPU1002340', sealNo: 'SL1' }]]);
 });

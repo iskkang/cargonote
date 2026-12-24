@@ -6,9 +6,9 @@ import { CreateWorkOrder } from './CreateWorkOrder';
 import { ReviewPanel } from './ReviewPanel';
 import { CustomerManager } from './CustomerManager';
 import { ReportsList } from './ReportsList';
-import { Dashboard } from './Dashboard';
 import { LoadCalculator } from './LoadCalculator';
 import type { LoadPlan } from './loadPlan';
+import type { WorkKind } from '../domain/workKind';
 import { AdminSidebar, type AdminView } from './AdminSidebar';
 import { WorkOrderPreview, type WorkOrderPreviewData } from './WorkOrderPreview';
 import { AdminLangProvider, useT } from './i18n';
@@ -32,17 +32,20 @@ function AdminConsoleInner({ repo }: { repo: AdminRepo }) {
     defaultAuthDeps.getSession().then((s) => setEmail(s?.user?.email ?? null)).catch(() => {});
   }, []);
 
+  const [newKind, setNewKind] = useState<WorkKind>('container');
+  function startNew() { setNewKind(view === 'warehouse' ? 'warehouse' : 'container'); select('new'); }
   function select(v: AdminView) { setView(v); setSelectedId(null); setReportId(null); setNavOpen(false); }
 
-  const inDetail = (view === 'board' && !!selectedId) || (view === 'reports' && !!reportId);
-  const title = inDetail ? (view === 'board' ? t.titles.review : t.titles.report)
+  const isBoard = view === 'home' || view === 'container' || view === 'warehouse';
+  const inDetail = (isBoard && !!selectedId) || (view === 'reports' && !!reportId);
+  const title = inDetail ? (isBoard ? t.titles.review : t.titles.report)
     : view === 'load' ? t.load.title
-    : t.titles[view as 'home' | 'new' | 'board' | 'customers' | 'reports'];
+    : t.titles[view as 'home' | 'new' | 'container' | 'warehouse' | 'customers' | 'reports'];
   const sub = inDetail ? '' : view === 'load' ? t.load.sub : (t.subs[view as keyof typeof t.subs] ?? '');
-  const showNew = (view === 'home' || view === 'board') && !inDetail;
+  const showNew = isBoard && !inDetail;
 
   return (
-    <div className="cn-admin-shell" style={{ background: `linear-gradient(180deg,${C.page1},${C.page2})`, fontFamily: FONT.sans }}>
+    <div className="cn-admin-shell" style={{ background: `${C.page1}`, fontFamily: FONT.sans }}>
       <AdminSidebar view={view} onSelect={select} email={email} onSignOut={() => defaultAuthDeps.signOut()} open={navOpen} onClose={() => setNavOpen(false)} />
       <div className={`cn-scrim${navOpen ? ' cn-open' : ''}`} onClick={() => setNavOpen(false)} />
 
@@ -53,39 +56,34 @@ function AdminConsoleInner({ repo }: { repo: AdminRepo }) {
           <span style={{ width: 30 }} />
         </div>
 
-        <main className="cn-main" style={{ maxWidth: 1040, margin: '0 auto', padding: '24px 32px 40px' }}>
+        <main className="cn-main" style={{ maxWidth: 1180, margin: '0 auto', padding: '24px 32px 40px' }}>
           <header style={sx.appbar}>
             <div style={{ minWidth: 0 }}>
               <h1 style={{ fontSize: 22, color: C.navy, margin: 0 }}>{title}</h1>
               {sub && <p style={sx.sub}>{sub}</p>}
             </div>
-            {showNew && <Button onClick={() => select('new')}>{t.newJob}</Button>}
+            {showNew && <div className="cn-head-new"><Button onClick={startNew}>{t.newJob}</Button></div>}
           </header>
-
-          {view === 'home' && (
-            <Dashboard repo={repo}
-              onNew={() => select('new')}
-              onOpenBoard={() => select('board')}
-              onOpenReview={(id) => { setView('board'); setSelectedId(id); setReportId(null); }} />
-          )}
 
           {view === 'new' && (
             <div className="cn-split">
               <Card><CreateWorkOrder repo={repo} onPreviewChange={setPreview}
                 plan={loadPlan} onClearPlan={() => setLoadPlan(null)}
                 onManageCustomers={() => setView('customers')}
-                onDone={() => setView('board')}
+                defaultKind={newKind}
+                onDone={() => select('home')}
                 onCreated={() => { setRefreshKey((k) => k + 1); setLoadPlan(null); }} /></Card>
-              <WorkOrderPreview data={preview ?? { customerName: '', route: null, carrier: null, containerNos: [], requiredCount: 0 }} />
+              <WorkOrderPreview data={preview ?? { customerName: '', route: null, carrier: null, containerNos: [], requiredCount: 0, slotKeys: [], bookingNo: '', vessel: '', cutDate: '' }} />
             </div>
           )}
 
-          {view === 'board' && (selectedId
+          {isBoard && (selectedId
             ? <ReviewPanel workOrderId={selectedId} repo={repo} onBack={() => { setSelectedId(null); setRefreshKey((k) => k + 1); }} />
-            : <div style={{ marginTop: 4 }}><WorkOrderBoard key={refreshKey} repo={repo} onSelect={setSelectedId} /></div>
+            : <div style={{ marginTop: 4 }}><WorkOrderBoard key={`${view}-${refreshKey}`} repo={repo} onSelect={setSelectedId} onNew={startNew}
+                openOnly={view === 'home'} kind={view === 'home' ? undefined : view} /></div>
           )}
 
-          {view === 'load' && <div style={{ marginTop: 4 }}><LoadCalculator onCreateJob={(p) => { setLoadPlan(p); select('new'); }} /></div>}
+          {view === 'load' && <div style={{ marginTop: 4 }}><LoadCalculator onCreateJob={(p) => { setLoadPlan(p); setNewKind('container'); select('new'); }} /></div>}
 
           {view === 'customers' && <div style={{ marginTop: 4 }}><CustomerManager repo={repo} /></div>}
 

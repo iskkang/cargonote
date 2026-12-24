@@ -9,6 +9,7 @@ test('slotPhase maps known slot keys to phases and unknown to その他', () => 
   expect(slotPhase('seal')).toBe('封印');
   expect(slotPhase('csc')).toBe('封印');
   expect(slotPhase('mystery')).toBe('その他');
+  expect(slotPhase('wh_out')).toBe('出荷');
   expect(slotPhase(null)).toBe('その他');
 });
 
