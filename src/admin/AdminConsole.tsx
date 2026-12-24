@@ -30,10 +30,13 @@ function AdminConsoleInner({ repo }: { repo: AdminRepo }) {
   const [loadPlan, setLoadPlan] = useState<LoadPlan | null>(null);
   const [email, setEmail] = useState<string | null>(null);
   const [navOpen, setNavOpen] = useState(false);
+  const [company, setCompany] = useState<string | null | undefined>();
 
   useEffect(() => {
     defaultAuthDeps.getSession().then((s) => setEmail(s?.user?.email ?? null)).catch(() => {});
   }, []);
+
+  useEffect(() => { repo.getCompanyName().then(setCompany).catch(() => {}); }, [repo]);
 
   const [newKind, setNewKind] = useState<FlowKey | undefined>();
   function startNew() { setNewKind(view === 'import' ? 'import_fcl' : view === 'delivery' ? 'delivery' : undefined); select('new'); }
@@ -47,9 +50,21 @@ function AdminConsoleInner({ repo }: { repo: AdminRepo }) {
   const sub = inDetail ? '' : view === 'load' ? t.load.sub : (t.subs[view as keyof typeof t.subs] ?? '');
   const showNew = isBoard && !inDetail;
 
+  // 会社に所属していないアカウントには、空の一覧ではなく理由を見せる。
+  if (company === null) return (
+    <main style={sx.noCompany}>
+      <Brand />
+      <Card style={{ width: '100%', maxWidth: 420, padding: 28 }}>
+        <h1 style={{ fontSize: 20, color: C.navy, margin: '0 0 8px' }}>{t.noCompany.title}</h1>
+        <p style={{ color: C.text, fontSize: 14, lineHeight: 1.7, margin: '0 0 18px' }}>{t.noCompany.text}{email && <><br />{email}</>}</p>
+        <Button variant="ghost" onClick={() => defaultAuthDeps.signOut()}>{t.signOut}</Button>
+      </Card>
+    </main>
+  );
+
   return (
     <div className="cn-admin-shell" style={{ background: `${C.page1}`, fontFamily: FONT.sans }}>
-      <AdminSidebar view={view} onSelect={select} email={email} onSignOut={() => defaultAuthDeps.signOut()} open={navOpen} onClose={() => setNavOpen(false)} />
+      <AdminSidebar view={view} onSelect={select} email={email} company={company} onSignOut={() => defaultAuthDeps.signOut()} open={navOpen} onClose={() => setNavOpen(false)} />
       <div className={`cn-scrim${navOpen ? ' cn-open' : ''}`} onClick={() => setNavOpen(false)} />
 
       <div style={{ flex: 1, minWidth: 0, overflow: 'auto' }}>
@@ -122,5 +137,6 @@ export function AdminConsole({ repo = getAdminRepo() }: { repo?: AdminRepo } = {
 const sx = {
   appbar: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 20, flexWrap: 'wrap' as const } as const,
   sub: { color: C.text, fontSize: 14, margin: '4px 0 0' } as const,
+  noCompany: { minHeight: '100vh', background: C.page1, fontFamily: FONT.sans, display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: 20, padding: '12vh 20px 40px' } as const,
   hamb: { border: 0, background: 'transparent', fontSize: 22, lineHeight: 1, color: C.navy, cursor: 'pointer', padding: 4 } as const,
 };

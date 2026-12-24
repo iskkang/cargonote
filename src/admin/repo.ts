@@ -32,6 +32,8 @@ export interface WorkOrderSummary {
   pod: PodSummary; driverLink: boolean;
 }
 export interface AdminRepo {
+  /** ログイン中の会社名。どの会社にも所属していなければ null、分からないとき(見本や通信エラー)は undefined。 */
+  getCompanyName(): Promise<string | null | undefined>;
   listCustomers(): Promise<Customer[]>;
   createCustomer(input: NewCustomer): Promise<Customer>;
   updateCustomer(id: string, input: NewCustomer): Promise<Customer>;
@@ -104,6 +106,7 @@ export function createInMemoryAdminRepo(): AdminRepo {
   const revokedTokens = new Set<string>();
   const publications: { workOrderId: string; viewerToken: string; manifest: ViewerManifest }[] = [];
   return {
+    async getCompanyName() { return undefined; },
     async listCustomers() { return [...customers]; },
     async createCustomer(input) {
       const c: Customer = { id: `cust-new-${++cseq}`, name: input.name, contactName: input.contactName, phone: input.phone, email: input.email, contact: null, notes: null };
