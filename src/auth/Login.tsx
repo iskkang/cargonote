@@ -27,7 +27,7 @@ export function Login({ deps }: { deps: AuthDeps }) {
       <div style={sx.center}>
         <Card style={{ width: '100%', maxWidth: 380, padding: 28 }}>
           <div style={sx.title}>事務所ログイン</div>
-          <div style={sx.sub}>撮影や閲覧だけの方は、届いたリンクを開いてください。ログインは不要です。</div>
+          <div style={sx.sub}>撮影や閲覧だけの方は、届いたリンクを開いてください。ログインは不要です。はじめて事務所で使う方は、会社から届いた登録リンクを開いてください。</div>
           <form onSubmit={submit}>
             <Field label="ID またはメールアドレス">
               <input type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} style={inputStyle} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />

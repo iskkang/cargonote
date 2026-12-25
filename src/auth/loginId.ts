@@ -11,3 +11,8 @@ export function toDisplayId(email: string): string {
   const tail = `@${ID_DOMAIN}`;
   return email.endsWith(tail) ? email.slice(0, -tail.length) : email;
 }
+
+/** 登録できる ID の形。DB の check_invite と同じ規則。 */
+export function isValidId(input: string): boolean {
+  return /^[a-z0-9][a-z0-9._-]{2,30}$/.test(input.normalize('NFKC').trim().toLowerCase());
+}

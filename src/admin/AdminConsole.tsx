@@ -12,6 +12,7 @@ import type { LoadPlan } from './loadPlan';
 import type { FlowKey } from '../domain/flows';
 import { SampleShare } from './SampleShare';
 import { DeliveryList } from './DeliveryList';
+import { MemberList } from './MemberList';
 import { DeletedList } from './DeletedList';
 import { StockList } from './StockList';
 import { AdminSidebar, type AdminView } from './AdminSidebar';
@@ -48,7 +49,7 @@ function AdminConsoleInner({ repo }: { repo: AdminRepo }) {
   const inDetail = (isBoard && !!selectedId) || (view === 'reports' && !!reportId);
   const title = inDetail ? (isBoard ? t.titles.review : t.titles.report)
     : view === 'load' ? t.load.title
-    : t.titles[view as 'home' | 'new' | 'export' | 'import' | 'stock' | 'delivery' | 'customers' | 'reports' | 'deleted'];
+    : t.titles[view as 'home' | 'new' | 'export' | 'import' | 'stock' | 'delivery' | 'customers' | 'reports' | 'deleted' | 'members'];
   const sub = inDetail ? '' : view === 'load' ? t.load.sub : (t.subs[view as keyof typeof t.subs] ?? '');
   const showNew = isBoard && !inDetail;
 
@@ -108,6 +109,8 @@ function AdminConsoleInner({ repo }: { repo: AdminRepo }) {
           {view === 'load' && <div style={{ marginTop: 4 }}><LoadCalculator onCreateJob={(p) => { setLoadPlan(p); setNewKind('vanning'); select('new'); }} /></div>}
 
           {view === 'sample' && <SampleShare />}
+
+          {view === 'members' && <MemberList repo={repo} />}
 
           {view === 'deleted' && <DeletedList repo={repo} />}
 
