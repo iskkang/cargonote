@@ -37,7 +37,12 @@ export interface WorkOrderSummary {
 export interface HistoryItem { at: string; actor: string; what: string; action: string; detail: Record<string, unknown> }
 /** 削除した作業の控え。 */
 export interface DeletedJob { at: string; actor: string; no: string; customer: string; photos: number }
+/** login はログインに使うメールアドレス。ID のアカウントは toDisplayId で ID にして見せる。 */
+export interface Member { login: string; joinedAt: string }
 export interface AdminRepo {
+  listMembers(): Promise<Member[]>;
+  /** 登録リンクの番号を発行する。1人だけ、7日間使える。 */
+  createInvite(): Promise<string>;
   listDeleted(): Promise<DeletedJob[]>;
   listHistory(orderId: string): Promise<HistoryItem[]>;
   /** ログイン中の会社名。どの会社にも所属していなければ null、分からないとき(見本や通信エラー)は undefined。 */
@@ -124,6 +129,8 @@ export function createInMemoryAdminRepo(): AdminRepo {
     async listHistory() { return []; },
     async listDeleted() { return [...deleted]; },
     async getCompanyName() { return undefined; },
+    async listMembers() { return [{ login: 'sample@id.mtlship.com', joinedAt: '2026-12-25T00:00:00Z' }]; },
+    async createInvite() { return 'sample'; },
     async listCustomers() { return [...customers]; },
     async createCustomer(input) {
       const c: Customer = { id: `cust-new-${++cseq}`, name: input.name, contactName: input.contactName, phone: input.phone, email: input.email, contact: null, notes: null };

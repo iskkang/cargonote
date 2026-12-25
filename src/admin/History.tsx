@@ -1,3 +1,4 @@
+import { toDisplayId } from '../auth/loginId';
 import { useState } from 'react';
 import type { AdminRepo, HistoryItem } from './repo';
 import { slotLabel } from '../domain/slotText';
@@ -52,7 +53,7 @@ export function History({ repo, orderId }: { repo: AdminRepo; orderId: string })
         {rows.map(({ h, text }, i) => (
           <li key={i} style={{ padding: '7px 0', borderTop: i ? `1px solid ${C.line}` : 0, fontSize: 13, overflowWrap: 'anywhere' }}>
             {text}
-            <div style={{ fontSize: 12, color: C.text }}>{takenAt(h.at)} {h.actor === 'link' ? '現場(リンク)' : h.actor === 'system' ? 'システム' : h.actor}</div>
+            <div style={{ fontSize: 12, color: C.text }}>{takenAt(h.at)} {h.actor === 'link' ? '現場(リンク)' : h.actor === 'system' ? 'システム' : toDisplayId(h.actor)}</div>
           </li>
         ))}
       </ul>

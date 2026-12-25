@@ -33,6 +33,16 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       // 自分の会社の行だけが返る。表がまだ無い・通信できないときは、画面を止めない。
       try { const [row] = await db.select('organizations'); return row ? String(row.name) : null; } catch { return undefined; }
     },
+    async listMembers() {
+      const { data, error } = await supabase.rpc('list_members');
+      if (error) throw new Error(error.message);
+      return ((data ?? []) as { login: string; joined_at: string }[]).map((m) => ({ login: m.login, joinedAt: m.joined_at }));
+    },
+    async createInvite() {
+      const { data, error } = await supabase.rpc('create_invite');
+      if (error) throw new Error(error.message);
+      return String(data);
+    },
     async listCustomers() {
       return (await db.select('customers')).map(rowToCustomer);
     },

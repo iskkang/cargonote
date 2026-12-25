@@ -1,3 +1,4 @@
+import { toDisplayId } from '../auth/loginId';
 import { useEffect, useState } from 'react';
 import type { AdminRepo, DeletedJob } from './repo';
 import { takenAt } from '../ui/CheckTable';
@@ -21,7 +22,7 @@ export function DeletedList({ repo }: { repo: AdminRepo }) {
         <tbody>
           {rows.map((r, i) => (
             <tr key={i} data-testid="deleted-row">
-              <td><b>{r.no}</b></td><td>{r.customer}</td><td>{r.photos}枚</td><td>{takenAt(r.at)}</td><td>{r.actor === 'system' ? 'システム' : r.actor}</td>
+              <td><b>{r.no}</b></td><td>{r.customer}</td><td>{r.photos}枚</td><td>{takenAt(r.at)}</td><td>{r.actor === 'system' ? 'システム' : toDisplayId(r.actor)}</td>
             </tr>
           ))}
         </tbody>
