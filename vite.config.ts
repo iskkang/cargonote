@@ -38,6 +38,23 @@ export default defineConfig({
         // three.js and xlsx are lazy-loaded only in the admin load calculator —
         // keep them out of the mobile worker/viewer precache.
         globIgnores: ['**/three.module-*.js', '**/xlsx-*.js'],
+        // 画面を開くときは、まずサーバーの新しい版を使う。端末に残った前の版は、圏外か 4 秒待っても
+        // 返事がないときだけ使う。前の版が先に出ると、新しく増えたリンクが「ページが見つかりません」になる。
+        navigateFallback: null,
+        directoryIndex: 'use-network', // 「/」も端末の index.html に読み替えさせない(この名前のファイルは無い)
+        runtimeCaching: [{
+          urlPattern: ({ request }) => request.mode === 'navigate',
+          handler: 'NetworkFirst',
+          options: {
+            cacheName: 'pages', networkTimeoutSeconds: 4,
+            plugins: [{
+              // リンクごとの画面は端末に残さず、共通の index.html だけを控えに使う。
+              // この関数は文字列のまま sw.js に写されるため、async は使わない(変換用の補助関数が無く動かない)。
+              cacheWillUpdate: () => Promise.resolve(null),
+              cachedResponseWillBeUsed: () => caches.match('/index.html', { ignoreSearch: true }),
+            }],
+          },
+        }],
       },
       manifest: {
         name: 'ConCheck', short_name: 'ConCheck',
