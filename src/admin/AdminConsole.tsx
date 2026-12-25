@@ -1,3 +1,4 @@
+import { toDisplayId } from '../auth/loginId';
 import { useEffect, useState } from 'react';
 import { getAdminRepo } from './repoFactory';
 import type { AdminRepo } from './repo';
@@ -34,7 +35,7 @@ function AdminConsoleInner({ repo }: { repo: AdminRepo }) {
   const [company, setCompany] = useState<string | null | undefined>();
 
   useEffect(() => {
-    defaultAuthDeps.getSession().then((s) => setEmail(s?.user?.email ?? null)).catch(() => {});
+    defaultAuthDeps.getSession().then((s) => setEmail(s?.user?.email ? toDisplayId(s.user.email) : null)).catch(() => {});
   }, []);
 
   useEffect(() => { repo.getCompanyName().then(setCompany).catch(() => {}); }, [repo]);

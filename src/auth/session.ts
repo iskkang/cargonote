@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { toLoginEmail } from './loginId';
 
 export interface AuthDeps {
   getSession(): Promise<Session | null>;
@@ -14,7 +15,7 @@ export const defaultAuthDeps: AuthDeps = {
     return data.session;
   },
   async signIn(email, password) {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email: toLoginEmail(email), password });
     if (error) throw new Error(error.message);
   },
   async signOut() {

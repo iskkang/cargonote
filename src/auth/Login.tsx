@@ -13,7 +13,7 @@ export function Login({ deps }: { deps: AuthDeps }) {
     e.preventDefault();
     setError(null); setBusy(true);
     try { await deps.signIn(email, password); }
-    catch { setError('ログインできません。メールアドレスとパスワードをご確認ください。'); }
+    catch { setError('ログインできません。ID とパスワードをご確認ください。'); }
     finally { setBusy(false); }
   }
 
@@ -29,8 +29,8 @@ export function Login({ deps }: { deps: AuthDeps }) {
           <div style={sx.title}>事務所ログイン</div>
           <div style={sx.sub}>撮影や閲覧だけの方は、届いたリンクを開いてください。ログインは不要です。</div>
           <form onSubmit={submit}>
-            <Field label="メールアドレス">
-              <input type="email" style={inputStyle} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+            <Field label="ID またはメールアドレス">
+              <input type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} style={inputStyle} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
             </Field>
             <Field label="パスワード">
               <input type="password" style={inputStyle} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
