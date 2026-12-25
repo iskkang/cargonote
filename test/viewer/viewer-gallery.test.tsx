@@ -46,5 +46,13 @@ test('shows an error for an invalid token', async () => {
       <Routes><Route path="/v/:token" element={<ViewerGallery client={client(null)} />} /></Routes>
     </MemoryRouter>,
   );
-  expect(await screen.findByText(/リンクが正しくありません/)).toBeInTheDocument();
+  expect(await screen.findByText(/このリンクでは写真を見られません/)).toBeInTheDocument();
+});
+
+test('a connection problem is not shown as a dead link, and can be retried', async () => {
+  let n = 0;
+  const client = { bootstrap: async () => { if (n++ === 0) throw new Error('offline'); return null; } };
+  render(<MemoryRouter initialEntries={['/v/x?lang=ko']}><Routes><Route path="/v/:token" element={<ViewerGallery client={client} />} /></Routes></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: '다시 불러오기' }));
+  expect(await screen.findByText(/공개를 중지했거나/)).toBeInTheDocument();
 });

@@ -10,7 +10,7 @@ export const LANGS: { code: Lang; label: string }[] = [{ code: 'ja', label: '日
 interface Strings {
   report: string; selectAll: string; download: string; wechatHint: string;
   date: string; customer: string; route: string; photos: string; unit: string;
-  documents: string; noDocs: string; invalid: string;
+  documents: string; noDocs: string;
 }
 
 export const T: Record<Lang, Strings> = {
@@ -27,7 +27,6 @@ export const T: Record<Lang, Strings> = {
     unit: '枚',
     documents: '書類',
     noDocs: '添付なし',
-    invalid: 'リンクが正しくありません。',
   },
 };
 

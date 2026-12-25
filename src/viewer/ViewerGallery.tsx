@@ -29,7 +29,7 @@ async function downloadOne(url: string, name: string) {
 export function ViewerGallery({ client = getViewerClient(), sample }: { client?: ViewerClient; sample?: boolean } = {}) {
   const { token } = useParams();
   const [manifest, setManifest] = useState<ViewerManifest | null>(null);
-  const [state, setState] = useState<'loading' | 'ok' | 'invalid'>('loading');
+  const [state, setState] = useState<'loading' | 'ok' | 'invalid' | 'failed'>('loading');
   const [checked, setChecked] = useState<Record<string, Verified> | 'busy' | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const asked = new URLSearchParams(useLocation().search).get('lang');
@@ -38,17 +38,24 @@ export function ViewerGallery({ client = getViewerClient(), sample }: { client?:
   const t = T.ja;
   useEffect(() => { const was = document.documentElement.lang; document.documentElement.lang = lang; return () => { document.documentElement.lang = was; }; }, [lang]);
 
-  useEffect(() => {
+  const load = () => {
+    setState('loading');
     client.bootstrap(token ?? '')
       .then((m) => { if (m) { setManifest(m); setState('ok'); } else setState('invalid'); })
-      .catch(() => setState('invalid'));
-  }, [client, token]);
+      .catch(() => setState('failed'));
+  };
+  useEffect(load, [client, token]);
 
   if (state === 'loading') return <PageShell>{null}</PageShell>;
-  if (state === 'invalid' || !manifest) {
+  if (state !== 'ok' || !manifest) {
+    const failed = state === 'failed';
     return (
       <PageShell style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <p style={{ fontFamily: FONT.sans, fontSize: 16, fontWeight: 700, color: C.caution }}>{L(t.invalid)}</p>
+        <div style={{ fontFamily: FONT.sans, fontSize: 16, lineHeight: 1.7, color: C.textStrong, maxWidth: 440, padding: 24 }}>
+          <p style={{ fontWeight: 700, margin: '0 0 6px' }}>{L(failed ? '読み込めませんでした。' : 'このリンクでは写真を見られません。')}</p>
+          <p style={{ fontSize: 14, margin: '0 0 16px' }}>{L(failed ? '通信を確認してもう一度お試しください。' : '発行元が公開を止めたか、リンクが途中で切れています。送られた方へご確認ください。')}</p>
+          {failed && <Button onClick={load}>{L('再読み込み')}</Button>}
+        </div>
       </PageShell>
     );
   }

@@ -3,12 +3,14 @@ import type { AdminRepo } from './repo';
 import type { ViewerManifest } from '../domain/viewer';
 import { CustomerMessage } from './CustomerMessage';
 import { Button } from '../ui/kit';
+import { useConfirm } from '../ui/overlays';
 import { C } from '../ui/tokens';
 
 /** 作業の途中で、いま届いている写真を荷受人・お客様に見せる。撮影リンクは閉じない。 */
 export function InterimShare({ repo, orderId, count, sign, place, email }: {
   repo: AdminRepo; orderId: string; count: number; sign: () => Promise<ViewerManifest>; place?: string | null; email?: string | null;
 }) {
+  const confirm = useConfirm();
   const [token, setToken] = useState<string | null>(null);
   const [shown, setShown] = useState<ViewerManifest | null>(null);
   const [busy, setBusy] = useState(false);
@@ -26,7 +28,10 @@ export function InterimShare({ repo, orderId, count, sign, place, email }: {
     try { const m = await sign(); const r = await repo.publish(orderId, m, { interim: true }); setShown(m); setToken(r.viewerToken); }
     catch { setFailed(true); } finally { setBusy(false); }
   }
-  async function stop() { try { await repo.revokePublication(orderId); setToken(null); setShown(null); } catch { setFailed(true); } }
+  async function stop() {
+    if (!(await confirm({ title: '公開の停止', message: 'すでに送ったリンクも開けなくなります。止めますか。もう一度リンクをつくると、同じリンクがまた使えます。', confirmLabel: '見られないようにする', danger: true }))) return;
+    try { await repo.revokePublication(orderId); setToken(null); setShown(null); } catch { setFailed(true); }
+  }
   const sent = shown?.containers.reduce((n, c) => n + c.photos.length, 0) ?? 0;
   return (
     <div>
