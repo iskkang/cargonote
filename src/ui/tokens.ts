@@ -18,5 +18,5 @@ export const SH = {
   primary: 'none',
 } as const;
 export const FONT = {
-  sans: '"BIZ UDPGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif',
+  sans: 'var(--font)',
 } as const;

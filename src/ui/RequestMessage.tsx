@@ -13,7 +13,7 @@ export function RequestMessage({ text, subject, email, url, testId, lang }: { la
   }
   return (
     <div>
-      <textarea aria-label="送信する文面" data-testid="request-text" value={body} onChange={(e) => setBody(e.target.value)} rows={Math.min(24, body.split('\n').length + 1)}
+      <textarea lang={lang} aria-label="送信する文面" data-testid="request-text" value={body} onChange={(e) => setBody(e.target.value)} rows={Math.min(24, body.split('\n').length + 1)}
         style={{ ...inputStyle, fontSize: 14, lineHeight: 1.7, resize: 'vertical' }} />
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0 14px', flexWrap: 'wrap' }}>
         <Button onClick={copy}>文面をコピー</Button>
