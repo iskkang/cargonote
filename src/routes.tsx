@@ -1,6 +1,7 @@
 import { Routes, Route } from 'react-router-dom';
 import App from './App';
 import { AdminConsole } from './admin/AdminConsole';
+import { CheckPage } from './check/CheckPage';
 import { Join } from './auth/Join';
 import { AuthGate } from './auth/AuthGate';
 import { Placeholder } from './admin/Placeholder';
@@ -17,6 +18,7 @@ export function AppRoutes() {
       <Route path="/" element={<Landing />} />
       <Route path="/admin" element={<AuthGate><AdminConsole /></AuthGate>} />
       <Route path="/join/:code" element={<Join />} />
+      <Route path="/k/:token" element={<CheckPage />} />
       <Route path="/spike" element={<App />} />
       <Route path="/c/:token" element={<WorkerCapture />} />
       <Route path="/p/:token" element={<QuickCapture />} />

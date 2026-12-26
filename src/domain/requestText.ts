@@ -55,6 +55,20 @@ export function buildQuickRequest(i: RequestInput): string {
   ].filter((l, n, a) => !(l === '' && a[n - 1] === '')).join('\n');
 }
 
+/** 乙仲・通関業者への依頼文。選ぶのは乙仲で、送らない写真は見えないことを先に伝える。 */
+export function buildCheckerRequest(i: RequestInput): string {
+  return [
+    'お世話になっております。', '下記貨物の写真について、ご確認をお願いいたします。', '',
+    ...facts(i), '',
+    '下のリンクで現場の写真をご覧いただき、弊社へ送るものをお選びください。', 'メールに添付していただく必要はありません。', i.link, '',
+    '・最初に開いたとき、御社で暗証番号を決めていただきます。',
+    '・送らない写真は、弊社の画面には出ません。枚数と理由、傷んだ箇所かどうかだけが伝わります。',
+    '・作業される方への撮影リンクも、同じ画面から送れます。',
+    i.cutDate && i.flow.group === 'export' ? `${i.flow.deadline}が${shortDate(i.cutDate)}のため、それまでにお願いいたします。` : '', '',
+    '費用はかかりません。', '', 'よろしくお願いいたします。', 'MTL Japan',
+  ].filter((l, n, a) => !(l === '' && a[n - 1] === '')).join('\n');
+}
+
 /** 配送ドライバーへの依頼文。撮るものを2つだけ伝える。取引先名は書かない。 */
 export function buildDriverRequest(i: Pick<RequestInput, 'flow' | 'cargo' | 'nos' | 'bookingNo' | 'cutDate' | 'link'> & { place?: string | null }, lang: DriverLang = 'ja'): string {
   const m = DRIVER_TEXT[lang].msg;

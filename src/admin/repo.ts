@@ -32,7 +32,10 @@ export interface WorkOrderSummary {
   pod: PodSummary; driverLink: boolean;
   /** レポートを一度でも送った作業。発行を取り消しても、削除はできない。 */
   issued: boolean;
+  check?: CheckSummary;
 }
+/** 乙仲の確認の枚数。写真そのものは事務所に届かない。 */
+export interface CheckSummary { orderId: string; opened: boolean; pending: number; sent: number; excluded: number; excludedDamage: number; reasons: { reason: string; n: number }[] }
 /** DB が自動で残した変更の記録。actor はメールアドレス、現場のリンクからなら link。 */
 export interface HistoryItem { at: string; actor: string; what: string; action: string; detail: Record<string, unknown> }
 /** 削除した作業の控え。 */
@@ -61,6 +64,10 @@ export interface AdminRepo {
   getWorkerToken(id: string): Promise<string | null>;
   /** 配送ドライバー用リンク。有効なものがあれば同じものを返し、なければ発行する。 */
   ensureDriverToken(id: string): Promise<string>;
+  /** 乙仲の確認用リンク。付けていなければ null。 */
+  getCheckerToken(id: string): Promise<string | null>;
+  ensureCheckerToken(id: string): Promise<string>;
+  listChecks(): Promise<CheckSummary[]>;
   setDeliveryPlace(id: string, place: string | null): Promise<void>;
   getDriverOrderId(token: string): Promise<string | null>;
   updateContainer(containerId: string, input: { containerNo: string; sealNo: string | null }): Promise<void>;
@@ -122,6 +129,7 @@ export function createInMemoryAdminRepo(): AdminRepo {
   let pseq = 0;
   const viewerTokens = new Map<string, string>();
   const driverTokens = new Map<string, string>();
+  const checkerTokens = new Map<string, string>();
   const revokedTokens = new Set<string>();
   const deleted: DeletedJob[] = [];
   const publications: { workOrderId: string; viewerToken: string; manifest: ViewerManifest }[] = [];
@@ -222,6 +230,9 @@ export function createInMemoryAdminRepo(): AdminRepo {
       driverTokens.set(token, id);
       return token;
     },
+    async getCheckerToken(id) { return checkerTokens.get(id) ?? null; },
+    async ensureCheckerToken(id) { if (!checkerTokens.has(id)) checkerTokens.set(id, randomToken()); return checkerTokens.get(id)!; },
+    async listChecks() { return [...checkerTokens.keys()].map((orderId) => ({ orderId, opened: false, pending: 0, sent: 0, excluded: 0, excludedDamage: 0, reasons: [] })); },
     async setDeliveryPlace(id, place) { const o = orders.find((x) => x.id === id); if (o) o.deliveryPlace = place; },
     async getDriverOrderId(token) { return driverTokens.get(token) ?? null; },
     async updateContainer(containerId, input) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { slotLabel } from '../domain/slotText';
-import type { AdminRepo } from './repo';
+import type { AdminRepo, CheckSummary } from './repo';
 import type { WorkOrderReview } from '../domain/review';
 import { requiredSlots } from '../domain/template';
 import { checklistStatus } from '../domain/checklist';
@@ -18,6 +18,8 @@ import { DriverRequest } from './DriverRequest';
 import { PodPhotos } from './PodPhotos';
 import { FreePhotos } from './FreePhotos';
 import { CustomerMessage } from './CustomerMessage';
+import { CheckerRequest } from './CheckerRequest';
+import { CheckStatus } from './CheckStatus';
 import { InterimShare } from './InterimShare';
 import { History } from './History';
 import { SendTo } from '../ui/SendTo';
@@ -51,6 +53,9 @@ export function ReviewPanel({
   const [send, setSend] = useState(false);
   const [customer, setCustomer] = useState(false);
   const [driver, setDriver] = useState(false);
+  const [checker, setChecker] = useState(false);
+  const [check, setCheck] = useState<CheckSummary | null>(null);
+  const pullCheck = () => repo.listChecks().then((l) => setCheck(l.find((x) => x.orderId === workOrderId) ?? null)).catch(() => {});
   const [issued, setIssued] = useState<ViewerManifest | null>(null);
   const [compact, setCompact] = useState(false);
   const [showReport, setShowReport] = useState(false);
@@ -70,6 +75,7 @@ export function ReviewPanel({
         if (!r) { setLoadError(true); return; }
         setReview(r);
         repo.getWorkerToken(workOrderId).then((tok) => !cancelled && setWorkerToken(tok)).catch(() => {});
+        void pullCheck();
         const paths = r.containers.flatMap((c) => c.photos.flatMap((p) => [p.thumbPath, p.displayPath].filter((x): x is string => !!x)));
         thumbUrls(paths).then((u) => !cancelled && setUrls(u)).catch(() => {});
         if (r.order.status === 'published') {
@@ -89,6 +95,7 @@ export function ReviewPanel({
   async function pull() {
     const r = await repo.getWorkOrderReview(workOrderId).catch(() => null);
     if (!r) return;
+    void pullCheck();
     setReview((cur) => (cur && ids(cur) === ids(r) ? cur : r));
     const missingUrls = r.containers.flatMap((c) => c.photos.flatMap((p) => [p.thumbPath, p.displayPath])).filter((x): x is string => !!x && !urls[x]);
     if (missingUrls.length) thumbUrls(missingUrls).then((u) => setUrls((v) => ({ ...v, ...u }))).catch(() => {});
@@ -366,16 +373,17 @@ export function ReviewPanel({
               {publishing ? t.review.publishing : t.review.publish}
             </Button>
           )}
+          {check && <CheckStatus check={check} />}
           <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
             <div style={{ fontWeight: 700, fontSize: 14 }}>配達の受領確認</div>
             <div style={{ fontSize: 13, color: C.text, marginTop: 4 }}>{pod.complete ? `受領済み${pod.at ? `(${takenAt(pod.at)})` : ''}` : pod.doc || pod.cargo ? `荷物 ${pod.cargo}枚、受領書 ${pod.doc}枚` : '荷物とサイン済みの受領書を、ドライバーに撮ってもらえます。'}</div>
           </div>
           <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
             <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>リンクを送る</div>
-            <SendTo value={send ? 'worker' : driver ? 'driver' : customer ? 'customer' : null}
-              show={publishedToken ? ['driver'] : !workerLink || flow.key === 'delivery' ? ['driver', 'customer'] : ['worker', 'driver', 'customer']}
-              onChange={(r) => { setSend(r === 'worker' && !send); setDriver(r === 'driver' && !driver); setCustomer(r === 'customer' && !customer); setRemind(false); }} />
-            {workerLink && !publishedToken && flow.key !== 'delivery' && missing > 0 && !quick && <Button variant="ghost" onClick={() => { setRemind((v) => !v); setSend(false); setDriver(false); setCustomer(false); }} style={{ width: '100%', marginTop: 8 }}>{t.review.reminderHead}</Button>}
+            <SendTo value={send ? 'worker' : checker ? 'checker' : driver ? 'driver' : customer ? 'customer' : null}
+              show={publishedToken ? ['driver'] : !workerLink || flow.key === 'delivery' ? ['driver', 'customer'] : ['worker', 'checker', 'driver', 'customer']}
+              onChange={(r) => { setSend(r === 'worker' && !send); setDriver(r === 'driver' && !driver); setCustomer(r === 'customer' && !customer); setChecker(r === 'checker' && !checker); setRemind(false); }} />
+            {workerLink && !publishedToken && flow.key !== 'delivery' && missing > 0 && !quick && <Button variant="ghost" onClick={() => { setRemind((v) => !v); setSend(false); setDriver(false); setCustomer(false); setChecker(false); }} style={{ width: '100%', marginTop: 8 }}>{t.review.reminderHead}</Button>}
           </div>
           <History repo={repo} orderId={workOrderId} />
         </Card>
@@ -385,6 +393,13 @@ export function ReviewPanel({
         <Card style={{ marginTop: 18 }}>
           <div style={{ fontWeight: 700, marginBottom: 10 }}>荷受人・お客様へ写真を送る</div>
           <InterimShare repo={repo} orderId={workOrderId} count={total} sign={signed} place={o.deliveryPlace} email={review.customer?.email} />
+        </Card>
+      )}
+
+      {checker && !publishedToken && (
+        <Card style={{ marginTop: 18 }}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>乙仲に確認してもらう</div>
+          <CheckerRequest repo={repo} orderId={workOrderId} info={req0} onMade={() => void pullCheck()} />
         </Card>
       )}
 
