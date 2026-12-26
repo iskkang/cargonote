@@ -14,7 +14,7 @@ test('renders the capture spike at /spike', async () => {
 
 test('renders the viewer gallery route (invalid token → リンクが正しくありません)', async () => {
   render(<MemoryRouter initialEntries={['/v/abc123']}><AppRoutes /></MemoryRouter>);
-  expect(await screen.findByText(/リンクが正しくありません/)).toBeInTheDocument();
+  expect(await screen.findByText(/このリンクでは写真を見られません/)).toBeInTheDocument();
 });
 
 test('renders WorkerCapture for a worker capture link (unknown token → リンクが正しくありません)', async () => {

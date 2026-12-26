@@ -125,7 +125,7 @@ const listNos = (m: ViewerManifest) => { const n = m.containers.map((c) => c.con
 /** 作業の途中で写真だけを先に見てもらうときの文面。 */
 export function buildInterim(m: ViewerManifest, link: string): string {
   const last = lastShot(m); const nos = listNos(m);
-  return ['お世話になっております。', '貨物の写真をお送りします。', '', ...[nos && `番号:${nos}`, m.cargo && `貨物:${m.cargo}`, `写真:${m.containers.flatMap((c) => c.photos).length}枚${last ? `(${md(last)} 時点)` : ''}`].filter((x): x is string => !!x),
+  return ['お世話になっております。', '貨物の写真をお送りします。', '', ...[nos && `番号:${nos}`, m.cargo && `貨物:${m.cargo}`, `写真:${m.containers.flatMap((c) => c.photos).length}枚${last ? `(最終撮影 ${md(last)})` : ''}`].filter((x): x is string => !!x),
     '', '写真はこちら(ログイン不要)', link, '', 'よろしくお願いいたします。', 'MTL Japan'].join('\n');
 }
 

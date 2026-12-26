@@ -43,6 +43,9 @@ test('mid-work photos go to the consignee in their language, and the worker link
   await add('b');
   fireEvent.click(screen.getByRole('button', { name: '最新の写真に更新する' }));
   await waitFor(async () => expect((await repo.getWorkOrderReview(order.id))!.order.status).toBe('sent'));
+  const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  fireEvent.click(screen.getByRole('button', { name: '見られないようにする' }));
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
   fireEvent.click(screen.getByRole('button', { name: '見られないようにする' }));
   await waitFor(async () => expect(await repo.getViewerManifest(token)).toBeNull());
   expect(await repo.getByWorkerToken(workerToken)).not.toBeNull();
