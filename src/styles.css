@@ -1,12 +1,17 @@
 :root {
   --navy: #17212B; --teal: #017A80; --gray: #4A5866; --page: #F1F3F5; --line: #D5DBE0;
+  --font: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
 }
+/* 日本語の書体ではキリル文字などが全角幅になり読みにくいので、日本語以外は端末の書体で表示する。 */
+[lang="en"], [lang="ru"], [lang="kk"], [lang="ky"], [lang="vi"] { --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif; }
+[lang="zh"] { --font: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; }
+[lang="ko"] { --font: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; }
 body {
   background: var(--page);
   color: var(--navy);
-  font-family: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+  font-family: var(--font);
 }
 h1 { font-size: 20px; margin: 0; }   /* color inherited from the screen container */
 :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
