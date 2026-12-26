@@ -22,6 +22,7 @@ export function historyText(h: HistoryItem): string | null {
     const [a, b] = (d.slot_key ?? []) as unknown[];
     return `写真の分類を変更(${slot(a)} → ${slot(b)})`;
   }
+  if (h.what === 'doc_checks') return `書類の中身を確認(${slot(d.slot_key)})`;
   if (h.what === 'publications') return 'レポートを発行・更新';
   if (h.what === 'share_links') {
     if (h.action === 'create') return `${KIND[String(d.kind)] ?? ''}リンクを発行`;

@@ -24,7 +24,7 @@ export interface DriverText {
   sending: string; sent: string; waiting: string; failed: string;
   statusWaiting: (n: number) => string;
   doneTitle: string; doneText: string; doneRest: (n: number) => string;
-  msg: { subject: string; hello: string; ask: string; no: string; goods: string; date: string; place: string; how: string; how3: string; one: string; two: string; three: string; late: string; lateAsk: string; lateList: string; auto: string; damage: string; bye: string };
+  msg: { subject: string; hello: string; ask: string; no: string; goods: string; date: string; place: string; how: string; how3: string; one: string; two: string; three: string; late: string; lateAsk: string; lateList: string; redo: string; redoAsk: string; redoList: string; auto: string; damage: string; bye: string };
 }
 
 export const DRIVER_TEXT: Record<DriverLang, DriverText> = {
@@ -41,6 +41,7 @@ export const DRIVER_TEXT: Record<DriverLang, DriverText> = {
    
     doneTitle: '配達の記録が届きました', doneText: 'お疲れさまでした。このまま画面を閉じてください。', doneRest: (n) => `残り${n}件です。上の番号を選んで続けてください。`,
     msg: { subject: '配達時の撮影のお願い', hello: '配送ご担当者様\n\nお世話になっております。', ask: '下記貨物の配達時に、写真の撮影をお願いいたします。', no: '番号', goods: '貨物', date: '配送予定日', place: 'お届け先',
+      redo: '配達書類の撮り直しのお願い', redoAsk: 'お送りいただいた書類の写真で、文字やサインを確認できませんでした。お手数ですが、書類全体が入るように撮り直してお送りください。', redoList: '撮り直す書類',
       how3: '下のリンクをスマートフォンで開き、次の3つを撮るだけです。', three: '荷受人のサインか印が入った CMR', late: '配達書類のお願い(未着)', lateAsk: '下記貨物の配達書類が、まだ届いておりません。お手元の書類を撮影してお送りください。', lateList: '未着の書類',
       how: '下のリンクをスマートフォンで開き、次の2つを撮るだけです。', one: '引き渡した荷物', two: '受取サインの入った受領書', auto: '撮り終えたら「送信する」を押してください。アプリの登録やログインは不要です。',
       damage: '傷や数量違いを指摘されたときは、同じ画面からその箇所もお撮りください。', bye: 'よろしくお願いいたします。' },
@@ -58,6 +59,7 @@ export const DRIVER_TEXT: Record<DriverLang, DriverText> = {
    
     doneTitle: 'Delivery record received', doneText: 'Thank you. You can close this page.', doneRest: (n) => `Deliveries left: ${n}. Choose the next number above.`,
     msg: { subject: 'Request for delivery photos', hello: 'Hello,', ask: 'Please take photos when you deliver the cargo below.', no: 'No.', goods: 'Cargo', date: 'Delivery date', place: 'Deliver to',
+      redo: 'Please retake the document photo', redoAsk: 'We could not read or confirm the document in the photo you sent. Please take it again, showing the whole document and the signature.', redoList: 'Retake',
       how3: 'Open this link on your phone and take three photos:', three: 'The CMR signed or stamped by the receiver', late: 'Delivery documents still missing', lateAsk: 'We have not yet received the delivery documents for the cargo below. Please photograph them and send them to us.', lateList: 'Missing',
       how: 'Open this link on your phone and take two photos:', one: 'The delivered cargo', two: 'The receipt signed by the receiver', auto: 'Then press Send. No app or login is needed.',
       damage: 'If the receiver reports damage or a wrong quantity, please photograph that too on the same page.', bye: 'Thank you.' },
@@ -74,6 +76,7 @@ export const DRIVER_TEXT: Record<DriverLang, DriverText> = {
    
     doneTitle: '已收到送货记录', doneText: '辛苦了,可以关闭此页面。', doneRest: (n) => `还剩 ${n} 件,请在上方选择编号继续。`,
     msg: { subject: '送货拍照请求', hello: '您好,', ask: '请在交付以下货物时协助拍照。', no: '编号', goods: '货物', date: '预计送货日', place: '收货地址',
+      redo: '请重拍送货单据', redoAsk: '您发来的单据照片无法看清或确认。请重新拍摄,拍到整张单据和签字。', redoList: '需要重拍',
       how3: '请用手机打开以下链接,拍三张照片即可:', three: '收货人签字或盖章的 CMR', late: '送货单据尚未收到', lateAsk: '以下货物的送货单据尚未收到。请将手头的单据拍照后发送给我们。', lateList: '未收到',
       how: '请用手机打开以下链接,拍两张照片即可:', one: '已交付的货物', two: '收货人签字的签收单', auto: '拍完后请点击“发送”。无需安装应用或登录。',
       damage: '如收货人指出破损或数量不符,请在同一页面拍下该处。', bye: '谢谢。' },
@@ -90,6 +93,7 @@ export const DRIVER_TEXT: Record<DriverLang, DriverText> = {
    
     doneTitle: '배송 기록이 도착했습니다', doneText: '수고하셨습니다. 화면을 닫으셔도 됩니다.', doneRest: (n) => `${n}건 남았습니다. 위에서 번호를 골라 계속해 주세요.`,
     msg: { subject: '배송 사진 촬영 요청', hello: '안녕하세요.', ask: '아래 화물을 배송하실 때 사진 촬영을 부탁드립니다.', no: '번호', goods: '화물', date: '배송 예정일', place: '배송지',
+      redo: '배송 서류 재촬영 요청', redoAsk: '보내 주신 서류 사진에서 글자나 사인을 확인하지 못했습니다. 서류 전체와 사인이 나오게 다시 찍어 보내 주세요.', redoList: '다시 찍을 서류',
       how3: '휴대폰으로 아래 링크를 열어 세 가지만 찍어 주세요.', three: '받는 분의 사인이나 도장이 있는 CMR', late: '배송 서류 미도착 안내', lateAsk: '아래 화물의 배송 서류가 아직 도착하지 않았습니다. 가지고 계신 서류를 찍어 보내 주세요.', lateList: '미도착 서류',
       how: '휴대폰으로 아래 링크를 열어 두 가지만 찍어 주세요.', one: '넘겨준 화물', two: '받는 분이 사인한 인수증', auto: '다 찍으면 「전송」을 눌러 주세요. 앱 설치나 로그인은 필요 없습니다.',
       damage: '파손이나 수량 차이를 지적받으면 같은 화면에서 그 부분도 찍어 주세요.', bye: '감사합니다.' },
@@ -106,6 +110,7 @@ export const DRIVER_TEXT: Record<DriverLang, DriverText> = {
    
     doneTitle: 'Запись о доставке получена', doneText: 'Спасибо! Страницу можно закрыть.', doneRest: (n) => `Осталось доставок: ${n}. Выберите следующий номер выше.`,
     msg: { subject: 'Просьба сделать фото при доставке', hello: 'Здравствуйте!', ask: 'Просим сделать фото при доставке указанного ниже груза.', no: 'Номер', goods: 'Груз', date: 'Дата доставки', place: 'Адрес доставки',
+      redo: 'Просьба переснять документ', redoAsk: 'На присланном фото не удалось прочитать или проверить документ. Пожалуйста, сфотографируйте его ещё раз: весь документ и подпись.', redoList: 'Переснять',
       how3: 'Откройте ссылку на телефоне и сделайте три фото:', three: 'CMR с подписью или печатью получателя', late: 'Не получены документы о доставке', lateAsk: 'Мы ещё не получили документы о доставке указанного ниже груза. Пожалуйста, сфотографируйте их и отправьте нам.', lateList: 'Не получено',
       how: 'Откройте ссылку на телефоне и сделайте два фото:', one: 'Переданный груз', two: 'Накладная с подписью получателя', auto: 'Затем нажмите «Отправить». Приложение и вход не нужны.',
       damage: 'Если получатель укажет на повреждение или недостачу, сфотографируйте это на той же странице.', bye: 'Спасибо!' },
@@ -122,6 +127,7 @@ export const DRIVER_TEXT: Record<DriverLang, DriverText> = {
    
     doneTitle: 'Жеткізу туралы жазба қабылданды', doneText: 'Рақмет! Бетті жабуға болады.', doneRest: (n) => `Қалған жеткізу: ${n}. Жоғарыдан келесі нөмірді таңдаңыз.`,
     msg: { subject: 'Жеткізу кезінде суретке түсіру туралы өтініш', hello: 'Сәлеметсіз бе!', ask: 'Төмендегі жүкті жеткізген кезде суретке түсіруіңізді сұраймыз.', no: 'Нөмірі', goods: 'Жүк', date: 'Жеткізу күні', place: 'Жеткізу мекенжайы',
+      redo: 'Құжатты қайта түсіру туралы өтініш', redoAsk: 'Жіберілген суреттен құжатты оқу немесе тексеру мүмкін болмады. Құжат пен қолтаңба толық көрінетіндей қайта түсіріңіз.', redoList: 'Қайта түсіретін құжат',
       how3: 'Сілтемені телефонда ашып, үш сурет түсіріңіз:', three: 'Алушының қолы немесе мөрі бар CMR', late: 'Жеткізу құжаттары әлі келген жоқ', lateAsk: 'Төмендегі жүктің жеткізу құжаттары бізге әлі келген жоқ. Құжаттарды суретке түсіріп жіберуіңізді сұраймыз.', lateList: 'Келмеген құжат',
       how: 'Сілтемені телефонда ашып, екі сурет түсіріңіз:', one: 'Тапсырылған жүк', two: 'Алушы қол қойған жүкқұжат', auto: 'Содан кейін «Жіберу» түймесін басыңыз. Қосымша да, кіру де қажет емес.',
       damage: 'Алушы зақым немесе сан айырмасын айтса, оны да сол бетте түсіріңіз.', bye: 'Рақмет!' },
@@ -138,6 +144,7 @@ export const DRIVER_TEXT: Record<DriverLang, DriverText> = {
    
     doneTitle: 'Жеткирүү жазуусу кабыл алынды', doneText: 'Рахмат! Баракты жапсаңыз болот.', doneRest: (n) => `Калган жеткирүү: ${n}. Жогорудан кийинки номерди тандаңыз.`,
     msg: { subject: 'Жеткирүүдө сүрөткө тартуу өтүнүчү', hello: 'Саламатсызбы!', ask: 'Төмөнкү жүктү жеткиргенде сүрөткө тартып берүүңүздү суранабыз.', no: 'Номери', goods: 'Жүк', date: 'Жеткирүү күнү', place: 'Жеткирүү дареги',
+      redo: 'Документти кайра тартуу өтүнүчү', redoAsk: 'Жөнөтүлгөн сүрөттөн документти окуу же текшерүү мүмкүн болгон жок. Документ жана кол тамга толук көрүнгөндөй кайра тартыңыз.', redoList: 'Кайра тарта турган документ',
       how3: 'Шилтемени телефондон ачып, үч сүрөт тартыңыз:', three: 'Алуучунун колу же мөөрү бар CMR', late: 'Жеткирүү документтери келе элек', lateAsk: 'Төмөнкү жүктүн жеткирүү документтери бизге келе элек. Документтерди сүрөткө тартып жөнөтүп коюңузду суранабыз.', lateList: 'Келбеген документ',
       how: 'Шилтемени телефондон ачып, эки сүрөт тартыңыз:', one: 'Тапшырылган жүк', two: 'Алуучу кол койгон жүк кагазы', auto: 'Андан кийин «Жөнөтүү» баскычын басыңыз. Тиркеме да, кирүү да керек эмес.',
       damage: 'Алуучу бузулууну же сан айырмасын айтса, аны да ошол эле баракта тартыңыз.', bye: 'Рахмат!' },
@@ -154,6 +161,7 @@ export const DRIVER_TEXT: Record<DriverLang, DriverText> = {
    
     doneTitle: 'Đã nhận biên bản giao hàng', doneText: 'Cảm ơn bạn. Bạn có thể đóng trang này.', doneRest: (n) => `Còn ${n} lô. Chọn số tiếp theo ở phía trên.`,
     msg: { subject: 'Nhờ chụp ảnh khi giao hàng', hello: 'Xin chào,', ask: 'Vui lòng chụp ảnh khi giao lô hàng dưới đây.', no: 'Số', goods: 'Hàng hóa', date: 'Ngày giao dự kiến', place: 'Địa chỉ giao',
+      redo: 'Nhờ chụp lại chứng từ', redoAsk: 'Chúng tôi không đọc hoặc xác nhận được chứng từ trong ảnh bạn gửi. Vui lòng chụp lại, thấy rõ cả tờ chứng từ và chữ ký.', redoList: 'Chụp lại',
       how3: 'Mở liên kết này trên điện thoại và chụp ba ảnh:', three: 'CMR có chữ ký hoặc con dấu của người nhận', late: 'Chưa nhận được chứng từ giao hàng', lateAsk: 'Chúng tôi chưa nhận được chứng từ giao hàng của lô hàng dưới đây. Vui lòng chụp ảnh chứng từ và gửi cho chúng tôi.', lateList: 'Chưa nhận',
       how: 'Mở liên kết này trên điện thoại và chụp hai ảnh:', one: 'Hàng đã giao', two: 'Phiếu nhận hàng có chữ ký người nhận', auto: 'Sau đó bấm “Gửi”. Không cần cài ứng dụng hay đăng nhập.',
       damage: 'Nếu người nhận báo hư hỏng hoặc sai số lượng, hãy chụp chỗ đó trên cùng trang này.', bye: 'Cảm ơn.' },

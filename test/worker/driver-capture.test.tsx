@@ -52,7 +52,7 @@ test('photo of the cargo and of the signed receipt, one confirm, and the deliver
   fireEvent.click(screen.getByRole('button', { name: 'いいえ' }));
   expect((await sum()).pod).toMatchObject({ cargo: 0, doc: 0 });
   await yes();
-  expect((await sum()).pod).toMatchObject({ cargo: 1, doc: 1, complete: true });
+  expect((await sum()).pod).toMatchObject({ cargo: 1, doc: 1, missing: [], unchecked: ['doc'], complete: false });
 });
 
 test('several cargoes are tracked one by one', async () => {
@@ -91,6 +91,7 @@ test('delivery list shows what is still missing first', async () => {
   const b = await repo.createWorkOrder({ customerId: 'cust-mtl', templateId: 'tpl-delivery', containerNos: ['D-2'], workDate: null, assigneeName: '', assigneeContact: '' });
   const c = (await repo.getWorkOrderReview(order.id))!.containers[0].container.id;
   for (const slotKey of ['pod_cargo', 'pod_doc']) await repo.insertPhoto({ containerId: c, slotKey, displayPath: '', thumbPath: '', fileHash: slotKey, byteSize: 1, capturedAt: '2026-12-24T06:00:00Z' });
+  await repo.confirmDocument((await repo.listPhotos(c)).find((p) => p.slotKey === 'pod_doc')!.id);
   render(<DeliveryList repo={repo} onSelect={() => {}} />);
   const rows = await screen.findAllByTestId('delivery-row');
   expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining('D-2'), expect.stringContaining('IN-1')]);

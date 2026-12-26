@@ -5,6 +5,7 @@ import { rowToContainer, rowToCustomer, rowToPhoto, rowToWorkOrder } from './sup
 import { flowOf, progressOf } from '../domain/flows';
 import { kindOf } from '../domain/workKind';
 import { randomToken } from './token';
+import type { Photo } from '../domain/types';
 import type { WorkOrderReview } from '../domain/review';
 import { podSummary, POD } from '../domain/pod';
 import { latestPerSlot, DAMAGE_SLOT, FREE_SLOT } from '../domain/review';
@@ -26,6 +27,12 @@ function shipping(i: Pick<NewWorkOrder, 'bookingNo' | 'vessel' | 'cutDate' | 'ca
 /** ドライバー用リンクの有効日数。配達が終わったあとまで使われないようにする。 */
 const DRIVER_DAYS = 30;
 const driverAlive = (l: Record<string, unknown>) => l.kind === 'driver' && l.revoked !== true && (!l.expires_at || Date.parse(String(l.expires_at)) > Date.now());
+
+/** 確認済みの書類。仕組みがまだ無い DB や読み込めないときは null にし、確認を求めない。 */
+async function confirmedDocs(db: DbPort): Promise<Set<string> | null> {
+  try { return new Set((await db.select('doc_checks')).map((r) => String(r.photo_id))); } catch { return null; }
+}
+const withCheck = (ok: Set<string> | null) => (p: Photo): Photo => (ok && (p.slotKey === POD.doc || p.slotKey === POD.cmr) ? { ...p, confirmed: ok.has(p.id) } : p);
 
 export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
   return {
@@ -71,15 +78,15 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
     },
     async listWorkOrderSummaries() {
       // Bulk-fetch everything in parallel (6 queries total) instead of N+1 per order/container.
-      const [orderRows, custRows, tplRows, contRows, photoRows, linkRows] = await Promise.all([
+      const [orderRows, custRows, tplRows, contRows, photoRows, linkRows, checked] = await Promise.all([
         db.select('work_orders'), db.select('customers'), db.select('work_type_templates'),
-        db.select('containers'), db.select('photos'), db.select('share_links'),
+        db.select('containers'), db.select('photos'), db.select('share_links'), confirmedDocs(db),
       ]);
       const orders = orderRows.map(rowToWorkOrder);
       const customers = custRows.map(rowToCustomer);
       const templates = tplRows.map((r) => parseTemplate(r as unknown as RawTemplateRow));
       const containers = contRows.map(rowToContainer);
-      const photos = photoRows.map(rowToPhoto);
+      const photos = photoRows.map(rowToPhoto).map(withCheck(checked));
       const driven = new Set(linkRows.filter((l) => l.kind === 'driver').map((l) => String(l.work_order_id)));
       const issued = new Set(linkRows.filter((l) => l.kind === 'viewer').map((l) => String(l.work_order_id)));
       return orders.map((o) => {
@@ -181,6 +188,10 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
         file_hash: p.fileHash, byte_size: p.byteSize, captured_at: p.capturedAt, status: 'uploaded',
       });
     },
+    async confirmDocument(photoId) {
+      const { error } = await supabase.rpc('confirm_document', { p_photo: photoId });
+      if (error) throw new Error(error.message);
+    },
     async setPhotoSlot(photoId, slotKey) {
       const [row] = await db.update('photos', { col: 'id', val: photoId }, { slot_key: slotKey });
       if (!row) throw new Error('photo update returned no row');
@@ -204,16 +215,16 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       if (!orderRow) return null;
       const order = rowToWorkOrder(orderRow);
       // template / customer / containers depend only on the order — fetch in parallel.
-      const [tplRows, custRows, containerRows] = await Promise.all([
+      const [tplRows, custRows, containerRows, checked] = await Promise.all([
         db.select('work_type_templates', { col: 'id', val: order.templateId }),
         db.select('customers', { col: 'id', val: order.customerId }),
-        db.select('containers', { col: 'work_order_id', val: order.id }),
+        db.select('containers', { col: 'work_order_id', val: order.id }), confirmedDocs(db),
       ]);
       const template = parseTemplate(tplRows[0] as unknown as RawTemplateRow);
       const customer = custRows[0] ? rowToCustomer(custRows[0]) : null;
       const containers = await Promise.all(containerRows.map(async (cRow) => {
         const container = rowToContainer(cRow);
-        const photos = latestPerSlot((await db.select('photos', { col: 'container_id', val: container.id })).map(rowToPhoto));
+        const photos = latestPerSlot((await db.select('photos', { col: 'container_id', val: container.id })).map(rowToPhoto).map(withCheck(checked)));
         return { container, photos };
       }));
       return { order, template, customer, containers } as WorkOrderReview;
