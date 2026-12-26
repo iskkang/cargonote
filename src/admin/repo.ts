@@ -68,6 +68,8 @@ export interface AdminRepo {
   updateContainer(containerId: string, input: { containerNo: string; sealNo: string | null }): Promise<void>;
   saveChecks(containerId: string, checks: Checks): Promise<void>;
   insertPhoto(p: NewPhoto): Promise<void>;
+  /** 受領書・CMR の中身を見て、確認済みにする。 */
+  confirmDocument(photoId: string): Promise<void>;
   setPhotoSlot(photoId: string, slotKey: string): Promise<void>;
   listPhotos(containerId: string): Promise<Photo[]>;
   getWorkOrderReview(id: string): Promise<WorkOrderReview | null>;
@@ -243,13 +245,19 @@ export function createInMemoryAdminRepo(): AdminRepo {
         id: `photo-${++pseq}`, containerId: p.containerId, slotKey: p.slotKey,
         originalPath: null, displayPath: p.displayPath, thumbPath: p.thumbPath,
         fileHash: p.fileHash, byteSize: p.byteSize, capturedAt: p.capturedAt,
-        gpsLat: null, gpsLng: null, status: 'uploaded',
+        gpsLat: null, gpsLng: null, status: 'uploaded', ...(p.slotKey === POD.doc || p.slotKey === POD.cmr ? { confirmed: false } : {}),
       });
     },
     async setPhotoSlot(photoId, slotKey) {
       const p = photos.find((x) => x.id === photoId);
       if (!p) throw new Error('photo not found');
       p.slotKey = slotKey;
+      p.confirmed = slotKey === POD.doc || slotKey === POD.cmr ? false : undefined;
+    },
+    async confirmDocument(photoId) {
+      const p = photos.find((x) => x.id === photoId);
+      if (!p) throw new Error('photo not found');
+      p.confirmed = true;
     },
     async listPhotos(containerId) {
       return photos.filter((p) => p.containerId === containerId);

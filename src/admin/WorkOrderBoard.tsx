@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AdminRepo, WorkOrderSummary } from './repo';
 import type { FlowGroup } from '../domain/flows';
-import { lateDeliveries } from './DeliveryList';
+import { lateDeliveries, uncheckedDeliveries } from './DeliveryList';
 import { isPendingNo } from '../domain/workKind';
 import { cargoText } from '../domain/viewer';
 import { StageStrip } from '../ui/StageStrip';
@@ -85,9 +85,10 @@ export function WorkOrderBoard({ repo, onSelect, group, openOnly, onNew, onLate 
   if (failed) return <EmptyState title={t.review.loadErr} action={<Button onClick={() => { setLoading(true); reload(); }}>{t.review.retry}</Button>} />;
 
   const late = onLate ? lateDeliveries(all) : [];
-  const alert = late.length > 0 && (
-    <div role="alert" style={sx.late}>
-      <span>配達書類の期限を過ぎた貨物が <b>{late.length}件</b> あります。</span>
+  const unchecked = onLate ? uncheckedDeliveries(all) : [];
+  const alert = late.length + unchecked.length > 0 && (
+    <div role="alert" style={{ ...sx.late, borderLeftColor: late.length ? C.negative : C.caution }}>
+      <span>{late.length > 0 && <>配達書類の期限を過ぎた貨物が <b>{late.length}件</b> あります。</>}{unchecked.length > 0 && <>届いた書類の確認が必要な貨物が <b>{unchecked.length}件</b> あります。</>}</span>
       <Button variant="ghost" onClick={onLate} style={sx.small}>確認する</Button>
     </div>
   );
@@ -126,7 +127,7 @@ export function WorkOrderBoard({ repo, onSelect, group, openOnly, onNew, onLate 
     const urgent = isUrgent(d) && ['waiting', 'shooting'].includes(boardStatus(s).label);
     return { urgent, el: <><b>{shortDate(d)}</b>{s.order.status !== 'published' && <div className="wb-sub" style={urgent ? { color: C.negative, fontWeight: 700 } : undefined}>{cutText(d)}</div>}<div className="wb-sub">{s.flow.deadline}</div></> };
   };
-  const shots = (s: WorkOrderSummary) => (s.flow.key === 'delivery' ? '' : s.freeCount ? `作業写真 ${s.freeCount}枚${s.capturedCount ? `、箇所別 ${s.capturedCount}枚` : ''}` : `写真 ${s.capturedCount}/${s.requiredCount}`) + (s.pod.doc || s.pod.cargo || s.flow.key === 'delivery' ? `${s.flow.key === 'delivery' ? '' : '、'}${s.pod.doc ? `受領書 ${s.pod.doc}枚` : '受領書待ち'}${s.order.needCmr ? (s.pod.missing.includes('cmr') ? '、CMR待ち' : `、CMR ${s.pod.cmr}枚`) : ''}` : '');
+  const shots = (s: WorkOrderSummary) => (s.flow.key === 'delivery' ? '' : s.freeCount ? `作業写真 ${s.freeCount}枚${s.capturedCount ? `、箇所別 ${s.capturedCount}枚` : ''}` : `写真 ${s.capturedCount}/${s.requiredCount}`) + (s.pod.doc || s.pod.cargo || s.flow.key === 'delivery' ? `${s.flow.key === 'delivery' ? '' : '、'}${s.pod.doc ? `受領書 ${s.pod.doc}枚` : '受領書待ち'}${s.order.needCmr ? (s.pod.missing.includes('cmr') ? '、CMR待ち' : `、CMR ${s.pod.cmr}枚`) : ''}${s.pod.unchecked.length ? '(確認が必要)' : ''}` : '');
   const name = (s: WorkOrderSummary) => (isPendingNo(s.containerNo) && s.order.bookingNo ? s.order.bookingNo : s.containerNo);
   const ship = (s: WorkOrderSummary) => [s.order.vessel, name(s) === s.order.bookingNo ? null : s.order.bookingNo].filter(Boolean) as string[];
   const actions = (s: WorkOrderSummary) => (
@@ -201,7 +202,7 @@ export function WorkOrderBoard({ repo, onSelect, group, openOnly, onNew, onLate 
 }
 
 const sx = {
-  late: { display: 'flex', flexWrap: 'wrap' as const, justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '10px 14px', marginBottom: 14, background: C.white, borderLeft: `4px solid ${C.negative}`, fontSize: 14.5 } as const,
+  late: { display: 'flex', flexWrap: 'wrap' as const, justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '10px 14px', marginBottom: 14, background: C.white, borderLeft: '4px solid', fontSize: 14.5 } as const,
   controls: { display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap' as const } as const,
   search: { ...inputStyle, width: 280, maxWidth: '100%' } as const,
   filters: { display: 'flex', flexWrap: 'wrap' as const, gap: 4 } as const,
