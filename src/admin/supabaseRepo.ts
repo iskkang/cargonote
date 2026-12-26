@@ -1,4 +1,4 @@
-import { deletedNo, type AdminRepo, type NewPhoto, type NewWorkOrder } from './repo';
+import { deletedNo, type AdminRepo, type CheckSummary, type NewPhoto, type NewWorkOrder } from './repo';
 import type { DbPort } from './db';
 import { parseTemplate, type RawTemplateRow } from '../domain/template';
 import { rowToContainer, rowToCustomer, rowToPhoto, rowToWorkOrder } from './supabaseMappers';
@@ -26,6 +26,15 @@ function shipping(i: Pick<NewWorkOrder, 'bookingNo' | 'vessel' | 'cutDate' | 'ca
 /** ドライバー用リンクの有効日数。配達が終わったあとまで使われないようにする。 */
 const DRIVER_DAYS = 30;
 const driverAlive = (l: Record<string, unknown>) => l.kind === 'driver' && l.revoked !== true && (!l.expires_at || Date.parse(String(l.expires_at)) > Date.now());
+
+/** 確認の仕組みがまだ無い DB や、通信できないときは空。一覧そのものは止めない。 */
+async function fetchChecks(): Promise<CheckSummary[]> {
+  try {
+    const { data, error } = await supabase.rpc('check_summary');
+    if (error) return [];
+    return ((data ?? []) as Record<string, unknown>[]).map((r) => ({ orderId: String(r.work_order_id), opened: r.opened === true, pending: Number(r.pending), sent: Number(r.sent), excluded: Number(r.excluded), excludedDamage: Number(r.excluded_damage), reasons: (r.reasons ?? []) as { reason: string; n: number }[] }));
+  } catch { return []; }
+}
 
 export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
   return {
@@ -71,9 +80,9 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
     },
     async listWorkOrderSummaries() {
       // Bulk-fetch everything in parallel (6 queries total) instead of N+1 per order/container.
-      const [orderRows, custRows, tplRows, contRows, photoRows, linkRows] = await Promise.all([
+      const [orderRows, custRows, tplRows, contRows, photoRows, linkRows, checks] = await Promise.all([
         db.select('work_orders'), db.select('customers'), db.select('work_type_templates'),
-        db.select('containers'), db.select('photos'), db.select('share_links'),
+        db.select('containers'), db.select('photos'), db.select('share_links'), fetchChecks(),
       ]);
       const orders = orderRows.map(rowToWorkOrder);
       const customers = custRows.map(rowToCustomer);
@@ -92,7 +101,7 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
         const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => `${p.containerId}:${p.slotKey}`));
         const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT || p.slotKey === POD.ng).length;
         const containerNo = conts.length ? conts[0].containerNo + (conts.length > 1 ? ` ほか${conts.length - 1}件` : '') : '—';
-        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, conts, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length, pod: podSummary(conts, mine), driverLink: driven.has(o.id), issued: issued.has(o.id) };
+        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, conts, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length, pod: podSummary(conts, mine), driverLink: driven.has(o.id), issued: issued.has(o.id), check: checks.find((c) => c.orderId === o.id) };
       });
     },
     async createWorkOrder(input: NewWorkOrder) {
@@ -152,6 +161,18 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
       await db.insert('share_links', { work_order_id: id, token, kind: 'driver', expires_at: new Date(Date.now() + DRIVER_DAYS * 86400000).toISOString() });
       return token;
     },
+    async getCheckerToken(id) {
+      const l = (await db.select('share_links', { col: 'work_order_id', val: id })).find((x) => x.kind === 'checker');
+      return l ? String(l.token) : null;
+    },
+    async ensureCheckerToken(id) {
+      const cur = (await db.select('share_links', { col: 'work_order_id', val: id })).find((x) => x.kind === 'checker');
+      if (cur) return String(cur.token);
+      const token = randomToken();
+      await db.insert('share_links', { work_order_id: id, token, kind: 'checker' });
+      return token;
+    },
+    listChecks: fetchChecks,
     async setDeliveryPlace(id, place) {
       const [row] = await db.update('work_orders', { col: 'id', val: id }, { delivery_place: place });
       if (!row) throw new Error('work_order update returned no row');

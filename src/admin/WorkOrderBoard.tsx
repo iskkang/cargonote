@@ -118,7 +118,7 @@ export function WorkOrderBoard({ repo, onSelect, group, openOnly, onNew }: {
     const urgent = isUrgent(d) && ['waiting', 'shooting'].includes(boardStatus(s).label);
     return { urgent, el: <><b>{shortDate(d)}</b>{s.order.status !== 'published' && <div className="wb-sub" style={urgent ? { color: C.negative, fontWeight: 700 } : undefined}>{cutText(d)}</div>}<div className="wb-sub">{s.flow.deadline}</div></> };
   };
-  const shots = (s: WorkOrderSummary) => (s.flow.key === 'delivery' ? '' : s.freeCount ? `作業写真 ${s.freeCount}枚${s.capturedCount ? `、箇所別 ${s.capturedCount}枚` : ''}` : `写真 ${s.capturedCount}/${s.requiredCount}`) + (s.pod.doc || s.pod.cargo || s.flow.key === 'delivery' ? `${s.flow.key === 'delivery' ? '' : '、'}${s.pod.doc ? `受領書 ${s.pod.doc}枚` : '受領書待ち'}` : '');
+  const shots = (s: WorkOrderSummary) => (s.flow.key === 'delivery' ? '' : s.freeCount ? `作業写真 ${s.freeCount}枚${s.capturedCount ? `、箇所別 ${s.capturedCount}枚` : ''}` : `写真 ${s.capturedCount}/${s.requiredCount}`) + (s.pod.doc || s.pod.cargo || s.flow.key === 'delivery' ? `${s.flow.key === 'delivery' ? '' : '、'}${s.pod.doc ? `受領書 ${s.pod.doc}枚` : '受領書待ち'}` : '') + (s.check?.pending ? `、乙仲の確認待ち ${s.check.pending}枚` : '');
   const name = (s: WorkOrderSummary) => (isPendingNo(s.containerNo) && s.order.bookingNo ? s.order.bookingNo : s.containerNo);
   const ship = (s: WorkOrderSummary) => [s.order.vessel, name(s) === s.order.bookingNo ? null : s.order.bookingNo].filter(Boolean) as string[];
   const actions = (s: WorkOrderSummary) => (

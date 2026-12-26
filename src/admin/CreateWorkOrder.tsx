@@ -1,3 +1,4 @@
+import { CheckerRequest } from './CheckerRequest';
 import { useEffect, useState } from 'react';
 import { iso6346Valid } from '../domain/iso6346';
 import { buildQuickRequest, buildRequest } from '../domain/requestText';
@@ -141,6 +142,7 @@ export function CreateWorkOrder({ repo, onCreated, onManageCustomers, onPreviewC
         <div style={crd.miniLabel}>{t.create.requestHead}</div>
         {created.info.flow.key !== 'delivery' && <div style={{ marginBottom: 14 }}><SendTo value={to} onChange={setTo} /></div>}
         {created.info.flow.key === 'delivery' || to === 'driver' ? <DriverRequest repo={repo} orderId={created.orderId} info={created.info} />
+          : to === 'checker' ? <CheckerRequest repo={repo} orderId={created.orderId} info={created.info} />
           : <RequestChoice quick={{ text: created.quickRequest, url: created.quickLink }} guided={{ text: created.request, url: created.link }} subject={`${t.create.requestSubject}${created.containerNo}`} email={created.email} testId="worker-link" />}
         <div style={{ display: 'flex', gap: 8, marginTop: 18, justifyContent: 'flex-end' }}>
           <Button variant="ghost" onClick={reset}>{t.create.oneMore}</Button>
