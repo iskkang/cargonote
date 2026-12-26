@@ -12,7 +12,7 @@ export interface Shot { token: string; containerId: string; slotKey: string; blo
 export async function sendPhoto(client: Pick<WorkerClient, 'insertPhoto'>, s: Shot, known?: Set<string>): Promise<void> {
   await uploadSlotPhoto(s.blob, { slotKey: s.slotKey, containerId: s.containerId }, {
     // 受領書は細かい文字とサインを読むので、大きめに残す。
-    makeVariants: (b) => makeVariants(b, s.slotKey === POD.doc ? 2400 : 1600), sha256Hex,
+    makeVariants: (b) => makeVariants(b, s.slotKey === POD.doc || s.slotKey === POD.cmr ? 2400 : 1600), sha256Hex,
     storage: { upload: (path, body, opts) => linkClient.storage.from('captures').upload(path, body, opts) },
     insertPhoto: async (p) => {
       const key = `${p.containerId}:${p.slotKey}:${p.fileHash}`;

@@ -103,7 +103,7 @@ function AdminConsoleInner({ repo }: { repo: AdminRepo }) {
             : view === 'stock' ? <StockList repo={repo} onSelect={setSelectedId} />
             : view === 'delivery' ? <DeliveryList repo={repo} onSelect={setSelectedId} />
             : <div style={{ marginTop: 4 }}><WorkOrderBoard key={`${view}-${refreshKey}`} repo={repo} onSelect={setSelectedId} onNew={startNew}
-                openOnly={view === 'home'} group={view === 'home' ? undefined : view} /></div>
+                onLate={view === 'home' ? () => select('delivery') : undefined} openOnly={view === 'home'} group={view === 'home' ? undefined : view} /></div>
           )}
 
           {view === 'load' && <div style={{ marginTop: 4 }}><LoadCalculator onCreateJob={(p) => { setLoadPlan(p); setNewKind('vanning'); select('new'); }} /></div>}

@@ -62,6 +62,8 @@ export interface AdminRepo {
   /** 配送ドライバー用リンク。有効なものがあれば同じものを返し、なければ発行する。 */
   ensureDriverToken(id: string): Promise<string>;
   setDeliveryPlace(id: string, place: string | null): Promise<void>;
+  /** 回収する書類と期限。 */
+  setDocs(id: string, input: { needCmr?: boolean; docsDue?: string | null }): Promise<void>;
   getDriverOrderId(token: string): Promise<string | null>;
   updateContainer(containerId: string, input: { containerNo: string; sealNo: string | null }): Promise<void>;
   saveChecks(containerId: string, checks: Checks): Promise<void>;
@@ -161,7 +163,7 @@ export function createInMemoryAdminRepo(): AdminRepo {
         const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => `${p.containerId}:${p.slotKey}`));
         const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT || p.slotKey === POD.ng).length;
         const containerNo = cs.length ? cs[0].containerNo + (cs.length > 1 ? ` ほか${cs.length - 1}件` : '') : '—';
-        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, cs, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length, pod: podSummary(cs, mine), driverLink: [...driverTokens.values()].includes(o.id), issued: viewerTokens.has(o.id) };
+        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, cs, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length, pod: podSummary(cs, mine, o.needCmr), driverLink: [...driverTokens.values()].includes(o.id), issued: viewerTokens.has(o.id) };
       });
     },
     async getByWorkerToken(token) {
@@ -222,6 +224,7 @@ export function createInMemoryAdminRepo(): AdminRepo {
       driverTokens.set(token, id);
       return token;
     },
+    async setDocs(id, input) { const o = orders.find((x) => x.id === id); if (o) Object.assign(o, input); },
     async setDeliveryPlace(id, place) { const o = orders.find((x) => x.id === id); if (o) o.deliveryPlace = place; },
     async getDriverOrderId(token) { return driverTokens.get(token) ?? null; },
     async updateContainer(containerId, input) {

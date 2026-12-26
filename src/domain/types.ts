@@ -43,6 +43,10 @@ export interface WorkOrder {
   bookingNo?: string | null; vessel?: string | null; cutDate?: string | null;
   /** 到着地の住所。ドライバーに見せる言語もここから決める */
   deliveryPlace?: string | null;
+  /** 配達書類として CMR も回収するか */
+  needCmr?: boolean;
+  /** 配達書類をそろえる期限 */
+  docsDue?: string | null;
   cargoName?: string | null; cargoQty?: number | null; cargoUnit?: string | null;
 }
 export interface Container { id: string; workOrderId: string; containerNo: string; sealNo: string | null; workerMemo: string | null; checks?: Record<string, { v: string; note?: string }>; }

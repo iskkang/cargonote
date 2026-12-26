@@ -12,7 +12,7 @@ import { useConfirm, useToast } from '../ui/overlays';
 import { analyzeReview, type AiReview, type AiIssue } from './ai';
 import { useT } from './i18n';
 import { SlotDiagram } from '../ui/SlotDiagram';
-import { isPod, podSummary } from '../domain/pod';
+import { DOC_NAME, daysLate, isPod, podSummary } from '../domain/pod';
 import type { ViewerManifest } from '../domain/viewer';
 import { DriverRequest } from './DriverRequest';
 import { PodPhotos } from './PodPhotos';
@@ -85,7 +85,7 @@ export function ReviewPanel({
   }, [workOrderId, repo, reloadKey, startAsReport]);
 
   // 現場から届いた写真を、開いたままでも反映する。枚数が変わったときだけ差し替える。
-  const ids = (r: WorkOrderReview) => r.containers.map((c) => c.photos.map((p) => `${p.id}${p.slotKey}`).join() + JSON.stringify(c.container)).join('|') + (r.order.deliveryPlace ?? '');
+  const ids = (r: WorkOrderReview) => r.containers.map((c) => c.photos.map((p) => `${p.id}${p.slotKey}`).join() + JSON.stringify(c.container)).join('|') + [r.order.deliveryPlace, r.order.needCmr, r.order.docsDue].join();
   async function pull() {
     const r = await repo.getWorkOrderReview(workOrderId).catch(() => null);
     if (!r) return;
@@ -126,9 +126,11 @@ export function ReviewPanel({
   const slots = requiredSlots(review.template);
   const firstContainer = review.containers[0]?.container;
 
-  let cap = 0; const req = slots.length * Math.max(review.containers.length, 1);
+  // 配送のみの作業では、回収する CMR も「そろい具合」に数える。
+  const cmr = !!review.order.needCmr && flowOf(review.template).key === 'delivery';
+  let cap = 0; const req = (slots.length + (cmr ? 1 : 0)) * Math.max(review.containers.length, 1);
   for (const c of review.containers) {
-    cap += checklistStatus(c.photos.map((p) => p.slotKey).filter((x): x is string => !!x), review.template).satisfied.length;
+    cap += checklistStatus(c.photos.map((p) => p.slotKey).filter((x): x is string => !!x), review.template).satisfied.length + (cmr && c.photos.some((p) => p.slotKey === 'pod_cmr') ? 1 : 0);
   }
   const pct = req ? Math.round((cap / req) * 100) : 0;
   const missing = req - cap;
@@ -136,9 +138,10 @@ export function ReviewPanel({
   // 「撮るだけ」の作業では、撮影箇所の不足を責める表示をしない。
   const quick = freeCount > 0 || compact;
   const podKeys = (ps: { slotKey: string | null; hash?: string | null }[]) => ps.filter((p) => isPod(p.slotKey)).map((p) => `${p.slotKey}:${p.hash}`).sort().join();
-  const pod = podSummary(review.containers.map((c) => c.container), review.containers.flatMap((c) => c.photos));
+  const pod = podSummary(review.containers.map((c) => c.container), review.containers.flatMap((c) => c.photos), review.order.needCmr);
+  const late = daysLate(review.order, pod);
   const total = review.containers.reduce((n, c) => n + c.photos.filter((p) => p.slotKey !== UNUSED_SLOT).length, 0);
-  const podCount = pod.cargo + pod.doc + pod.ng;
+  const podCount = pod.cargo + pod.doc + pod.cmr + pod.ng;
   // 発行後に届いた配達の写真は、発行し直すまで受け取った方には見えない。
   const stale = !!publishedToken && !!issued && podKeys(review.containers.flatMap((c) => c.photos.map((p) => ({ slotKey: p.slotKey, hash: p.fileHash })))) !== podKeys(issued.containers.flatMap((c) => c.photos));
   const damagePhotos = review.containers.flatMap((c) => c.photos.filter((p) => p.slotKey === DAMAGE_SLOT));
@@ -246,6 +249,7 @@ export function ReviewPanel({
               </div>
             )}
             {pod.doc > 0 && !stale && <div style={{ fontSize: 14, fontWeight: 700, marginTop: 14 }}>サイン済みの受領書 {pod.doc}枚{pod.at ? `(${takenAt(pod.at)})` : ''}</div>}
+            {pod.cmr > 0 && !stale && <div style={{ fontSize: 14, fontWeight: 700, marginTop: 6 }}>サイン済みの CMR {pod.cmr}枚</div>}
             {results.map((x) => <div key={x.no} style={{ marginTop: 14 }}>{results.length > 1 && <div style={{ fontWeight: 700, marginBottom: 6 }}>{x.no}</div>}<CheckTable rows={x.rows} showStage /></div>)}
             <div style={sx.chainRow}>
               <span style={{ fontSize: 12, color: C.text }}>{review.customer?.name ?? ''}</span>
@@ -367,8 +371,9 @@ export function ReviewPanel({
             </Button>
           )}
           <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>配達の受領確認</div>
-            <div style={{ fontSize: 13, color: C.text, marginTop: 4 }}>{pod.complete ? `受領済み${pod.at ? `(${takenAt(pod.at)})` : ''}` : pod.doc || pod.cargo ? `荷物 ${pod.cargo}枚、受領書 ${pod.doc}枚` : '荷物とサイン済みの受領書を、ドライバーに撮ってもらえます。'}</div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>配達書類の回収</div>
+            <div style={{ fontSize: 13, color: C.text, marginTop: 4 }}>{pod.complete ? `受領済み${pod.at ? `(${takenAt(pod.at)})` : ''}` : pod.doc || pod.cargo ? `荷物 ${pod.cargo}枚、受領書 ${pod.doc}枚${o.needCmr ? `、CMR ${pod.cmr}枚` : ''}` : '荷物とサイン済みの受領書や CMR を、ドライバーに撮ってもらえます。'}</div>
+            {o.docsDue && pod.missing.length > 0 && <div data-testid="docs-due" style={{ fontSize: 13, marginTop: 6, fontWeight: 700, color: late ? C.negative : C.textStrong }}>{pod.missing.map((k) => DOC_NAME[k]).join('、')}が未着。{late ? `期限を${late}日過ぎています` : `期限 ${shortDate(o.docsDue)}`}</div>}
           </div>
           <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
             <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>リンクを送る</div>
@@ -391,7 +396,7 @@ export function ReviewPanel({
       {driver && (
         <Card style={{ marginTop: 18 }}>
           <div style={{ fontWeight: 700, marginBottom: 10 }}>ドライバーへ送る</div>
-          <DriverRequest repo={repo} orderId={workOrderId} info={req0} place={o.deliveryPlace} onPlace={() => void pullRef.current()} />
+          <DriverRequest repo={repo} orderId={workOrderId} info={req0} place={o.deliveryPlace} needCmr={o.needCmr} docsDue={o.docsDue} pod={pod} onPlace={() => void pullRef.current()} />
         </Card>
       )}
 

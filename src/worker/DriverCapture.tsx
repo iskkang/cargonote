@@ -15,8 +15,10 @@ import { drainShots } from './sendPhoto';
 import { DRIVER_LANGS, DRIVER_TEXT, initialLang, saveLang, type DriverLang, type DriverText } from './driverText';
 import { useShooter, type Tile } from './useShooter';
 
+type Step = 'cargo' | 'doc' | 'cmr';
+
 /**
- * 配送ドライバー用。荷物と、サイン済みの受領書を撮るだけ。
+ * 配送ドライバー用。荷物と、サイン済みの受領書(必要なら CMR も)を撮るだけ。
  * 名前の入力はない。撮って「送信する」を押し、確認すると届く。
  */
 export function DriverCapture({ client = getDriverClient(), sample }: { client?: DriverClient; sample?: boolean } = {}) {
@@ -48,7 +50,7 @@ export function DriverCapture({ client = getDriverClient(), sample }: { client?:
       const j = await client.bootstrap(token);
       if (off) return;
       if (!j || !j.containers.length) { setBad('link'); return; }
-      setJob(j); setActiveId((j.containers.find((c) => !c.cargo || !c.doc) ?? j.containers[0]).id);
+      setJob(j); setActiveId((j.containers.find((c) => !c.cargo || !c.doc || (j.needCmr && !c.cmr)) ?? j.containers[0]).id);
     })().catch(() => !off && setBad('net'));
     return () => { off = true; };
   }, [client, token, sample, known]);
@@ -59,17 +61,18 @@ export function DriverCapture({ client = getDriverClient(), sample }: { client?:
   const active = job.containers.find((c) => c.id === activeId) ?? job.containers[0];
   const name = (c: DriverCargo) => (isPendingNo(c.no) && job.bookingNo ? `${job.bookingNo}${job.containers.length > 1 ? `(${job.containers.indexOf(c) + 1})` : ''}` : c.no);
   const of = (c: DriverCargo, k: string) => tiles.filter((x) => x.containerId === c.id && x.slotKey === k);
-  const count = (c: DriverCargo, k: 'cargo' | 'doc') => c[k] + of(c, POD[k]).filter((x) => x.state === 'sent').length;
-  const done = (c: DriverCargo) => count(c, 'cargo') > 0 && count(c, 'doc') > 0;
+  const needs: Step[] = job.needCmr ? ['cargo', 'doc', 'cmr'] : ['cargo', 'doc'];
+  const count = (c: DriverCargo, k: Step) => c[k] + of(c, POD[k]).filter((x) => x.state === 'sent').length;
+  const done = (c: DriverCargo) => needs.every((k) => count(c, k) > 0);
   const waiting = tiles.filter((x) => x.state === 'waiting').length;
   const failed = tiles.some((x) => x.state === 'failed');
   const rest = job.containers.filter((c) => !done(c));
   // 撮り始めた貨物のうち、荷物か受領書がまだないもの
-  const missing = [...new Set(job.containers.filter((c) => tiles.some((x) => x.containerId === c.id && x.state !== 'sent')).flatMap((c) => (['cargo', 'doc'] as const).filter((k) => !c[k] && !of(c, POD[k]).length).map((k) => (job.containers.length > 1 ? `${name(c)} ${t[k]}` : t[k]))))];
+  const missing = [...new Set(job.containers.filter((c) => tiles.some((x) => x.containerId === c.id && x.state !== 'sent')).flatMap((c) => needs.filter((k) => !c[k] && !of(c, POD[k]).length).map((k) => (job.containers.length > 1 ? `${name(c)} ${t[k]}` : t[k]))))];
   const cam = (k: string) => (
     <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { add(e.target.files, active.id, k); e.target.value = ''; }} />
   );
-  const step = (n: number, k: 'cargo' | 'doc', title: string, hint: string, after?: ReactNode) => {
+  const step = (n: number, k: Step, title: string, hint: string, after?: ReactNode) => {
     const shots = of(active, POD[k]); const ok = count(active, k) > 0;
     return (
       <section style={{ ...sx.step, borderColor: ok ? C.teal : C.lineStrong }}>
@@ -78,7 +81,7 @@ export function DriverCapture({ client = getDriverClient(), sample }: { client?:
           <div style={{ minWidth: 0 }}><h2 style={sx.title}>{title}</h2><div style={{ fontSize: 13.5, color: C.text }}>{ok ? t.arrived(count(active, k)) : hint}</div></div>
           {!shots.length && !ok && <span style={{ marginLeft: 'auto' }}><SlotDiagram slotKey={POD[k]} width={76} /></span>}
         </div>
-        {shots.length > 0 && <Shots t={t} s={s} onRemove={remove} tiles={shots} large={k === 'doc'} />}
+        {shots.length > 0 && <Shots t={t} s={s} onRemove={remove} tiles={shots} large={k !== 'cargo'} />}
         {shots.length > 0 && after}
         <label style={ok || shots.length ? sx.again : sx.shoot}>{ok || shots.length ? t.again : t.shoot}{cam(POD[k])}</label>
       </section>
@@ -101,6 +104,7 @@ export function DriverCapture({ client = getDriverClient(), sample }: { client?:
       {step(1, 'cargo', t.cargo, t.cargoHint)}
       {step(2, 'doc', t.doc, t.docHint,
         <p style={{ margin: '8px 0 0', fontSize: 13.5 }}>{t.docCheck}</p>)}
+      {job.needCmr && step(3, 'cmr', t.cmr, t.cmrHint, <p style={{ margin: '8px 0 0', fontSize: 13.5 }}>{t.docCheck}</p>)}
 
       <div role="status" style={{ ...sx.status, ...(waiting || !online || failed ? { background: C.cautionTint } : done(active) ? { background: C.teal, color: C.white } : {}) }}>
         {failed ? s.leftText

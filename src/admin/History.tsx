@@ -9,10 +9,10 @@ import { C, FONT } from '../ui/tokens';
 const slot = (k: unknown) => (k === FREE_SLOT ? '作業写真' : k === UNUSED_SLOT ? 'レポートに載せない' : k === DAMAGE_SLOT ? '損傷' : typeof k === 'string' ? slotLabel(k, k) : '未分類');
 const FIELD: Record<string, string> = {
   container_no: '番号', seal_no: 'シール番号', checks: '検品結果', worker_memo: '備考', booking_no: '番号', vessel: '便名・本船', cut_date: '期限', work_date: '作業日',
-  cargo_name: '品名', cargo_qty: '個数', cargo_unit: '単位', delivery_place: '到着地', assignee_name: '担当者', assignee_contact: '連絡先', assignee_email: 'メール',
+  cargo_name: '品名', cargo_qty: '個数', cargo_unit: '単位', delivery_place: '到着地', need_cmr: 'CMR の回収', docs_due: '書類の期限', assignee_name: '担当者', assignee_contact: '連絡先', assignee_email: 'メール',
 };
 const KIND: Record<string, string> = { worker: '作業者用', driver: 'ドライバー用', viewer: '閲覧用' };
-const value = (v: unknown) => (v === null || v === undefined || v === '' ? '空欄' : String(v));
+const value = (v: unknown) => (v === null || v === undefined || v === '' ? '空欄' : v === true ? '必要' : v === false ? '不要' : String(v));
 
 /** 1件を一文にする。画面に出すほどでない変更は null。 */
 export function historyText(h: HistoryItem): string | null {

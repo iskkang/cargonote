@@ -55,6 +55,7 @@ const ART: Record<string, ReactNode> = {
 
 ART.dv_seal = ART.seal;
 ART.pod_ng = ART.damage;
+ART.pod_cmr = ART.pod_doc;
 
 export function SlotDiagram({ slotKey, width = 120, title }: { slotKey: string; width?: number | string; title?: string }) {
   const art = ART[slotKey];
