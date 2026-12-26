@@ -22,7 +22,7 @@ export function rowToWorkOrder(r: Row): WorkOrder {
     plannedContainerType: strOrNull(r.planned_container_type),
     plannedContainerCount: r.planned_container_count == null ? null : Number(r.planned_container_count),
     bookingNo: strOrNull(r.booking_no), vessel: strOrNull(r.vessel), cutDate: strOrNull(r.cut_date),
-    deliveryPlace: strOrNull(r.delivery_place),
+    deliveryPlace: strOrNull(r.delivery_place), needCmr: r.need_cmr === true, docsDue: strOrNull(r.docs_due),
     cargoName: strOrNull(r.cargo_name), cargoQty: numOrNull(r.cargo_qty), cargoUnit: strOrNull(r.cargo_unit),
   };
 }

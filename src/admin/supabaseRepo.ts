@@ -92,7 +92,7 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
         const captured = new Set(mine.filter((p) => reqKeys.has(p.slotKey as string)).map((p) => `${p.containerId}:${p.slotKey}`));
         const damageCount = mine.filter((p) => p.slotKey === DAMAGE_SLOT || p.slotKey === POD.ng).length;
         const containerNo = conts.length ? conts[0].containerNo + (conts.length > 1 ? ` ほか${conts.length - 1}件` : '') : '—';
-        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, conts, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length, pod: podSummary(conts, mine), driverLink: driven.has(o.id), issued: issued.has(o.id) };
+        return { order: o, customerName: customers.find((c) => c.id === o.customerId)?.name ?? o.customerId, route: tpl?.route ?? null, kind: kindOf(tpl), flow: flowOf(tpl), progress: progressOf(tpl, o, conts, mine), containerNo, requiredCount: required, capturedCount: captured.size, damageCount, freeCount: mine.filter((p) => p.slotKey === FREE_SLOT).length, pod: podSummary(conts, mine, o.needCmr), driverLink: driven.has(o.id), issued: issued.has(o.id) };
       });
     },
     async createWorkOrder(input: NewWorkOrder) {
@@ -154,6 +154,12 @@ export function createSupabaseAdminRepo(db: DbPort): AdminRepo {
     },
     async setDeliveryPlace(id, place) {
       const [row] = await db.update('work_orders', { col: 'id', val: id }, { delivery_place: place });
+      if (!row) throw new Error('work_order update returned no row');
+    },
+    async setDocs(id, input) {
+      const [row] = await db.update('work_orders', { col: 'id', val: id }, {
+        ...(input.needCmr !== undefined ? { need_cmr: input.needCmr } : {}), ...(input.docsDue !== undefined ? { docs_due: input.docsDue } : {}),
+      });
       if (!row) throw new Error('work_order update returned no row');
     },
     async getDriverOrderId(token) {

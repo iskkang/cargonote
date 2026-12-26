@@ -63,7 +63,7 @@ const SLOT_STAGE: Record<string, StageKey> = {
   dv_closed: 'devan', dv_seal: 'devan', dv_open: 'devan', dv_empty: 'devan',
   wh_arrival: 'arrival', wh_quantity: 'arrival', wh_label: 'arrival',
   wh_stored: 'storage', wh_out: 'truck', wh_loaded: 'truck',
-  pod_cargo: 'deliver', pod_doc: 'deliver', pod_ng: 'deliver',
+  pod_cargo: 'deliver', pod_doc: 'deliver', pod_cmr: 'deliver', pod_ng: 'deliver',
 };
 export const slotStage = (key: string): StageKey => SLOT_STAGE[key] ?? 'van';
 export const STAGE_SHOTS: Record<StageKey, string[]> = {
@@ -105,7 +105,8 @@ export function progressOf(template: WorkTypeTemplate | undefined, order: WorkOr
   const slots = template?.requiredPhotos.filter((s) => s.required) ?? [];
   const live = photos.filter((p) => p.status === 'uploaded' && p.slotKey);
   const stages = flow.stages.map((st): StageProgress => {
-    const ss = slotsOf(st, slots);
+    const ss: { key: string }[] = slotsOf(st, slots);
+    if (st.key === 'deliver' && order.needCmr) ss.push({ key: 'pod_cmr' });
     const got = containers.reduce((n, c) => n + ss.filter((s) => live.some((p) => p.containerId === c.id && p.slotKey === s.key)).length, 0);
     const need = ss.length * Math.max(containers.length, 1);
     const filled = containers.reduce((n, c) => n + requiredChecks(st).filter((k) => c.checks?.[k.key]?.v).length, 0);

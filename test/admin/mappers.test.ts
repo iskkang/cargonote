@@ -10,7 +10,7 @@ test('rowToWorkOrder maps snake_case columns to camelCase domain', () => {
     id: 'wo1', customerId: 'c1', templateId: 't1', workDate: '2026-07-02',
     status: 'sent', assigneeName: '山田', assigneeContact: '010', assigneeEmail: 'a@b.c', shipperLabel: null,
     plannedContainerType: "40' HQ", plannedContainerCount: 2,
-    bookingNo: null, vessel: null, cutDate: null, deliveryPlace: null, cargoName: null, cargoQty: null, cargoUnit: null,
+    bookingNo: null, vessel: null, cutDate: null, deliveryPlace: null, needCmr: false, docsDue: null, cargoName: null, cargoQty: null, cargoUnit: null,
   });
 });
 
