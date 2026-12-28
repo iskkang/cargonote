@@ -9,8 +9,8 @@ import { Button, Field, Select, inputStyle } from '../ui/kit';
 import { C } from '../ui/tokens';
 
 /** 配送ドライバーへ送るリンク。到着地の住所から国を読み取り、文面と画面の言語を合わせる。 */
-export function DriverRequest({ repo, orderId, info, place: saved = null, needCmr: cmr0 = false, docsDue: due0 = null, pod, onPlace }: {
-  repo: AdminRepo; orderId: string; info: Omit<RequestInput, 'link'>; place?: string | null; needCmr?: boolean; docsDue?: string | null; pod?: PodSummary; onPlace?: () => void;
+export function DriverRequest({ repo, orderId, info, place: saved = null, needCmr: cmr0 = false, docsDue: due0 = null, pod, redo = false, onPlace }: {
+  repo: AdminRepo; orderId: string; info: Omit<RequestInput, 'link'>; place?: string | null; needCmr?: boolean; docsDue?: string | null; pod?: PodSummary; /** 撮り直しの文面で開く */ redo?: boolean; onPlace?: () => void;
 }) {
   const [token, setToken] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -21,7 +21,7 @@ export function DriverRequest({ repo, orderId, info, place: saved = null, needCm
   const [needCmr, setNeedCmr] = useState(cmr0);
   const [due, setDue] = useState(due0 ?? '');
   const [docsFailed, setDocsFailed] = useState(false);
-  const [late, setLate] = useState(false);
+  const [kind, setKind] = useState<'ask' | 'late' | 'redo'>(redo ? 'redo' : 'ask');
   const missing = pod ? (['doc', 'cmr'] as const).filter((k) => (k === 'cmr' ? needCmr && (!pod.cmr || pod.missing.includes('cmr')) : pod.missing.includes('doc'))) : [];
   const issue = () => { setFailed(false); repo.ensureDriverToken(orderId).then(setToken).catch(() => setFailed(true)); };
   useEffect(issue, [repo, orderId]);
@@ -58,8 +58,8 @@ export function DriverRequest({ repo, orderId, info, place: saved = null, needCm
       {saveFailed && <div role="alert" style={{ fontSize: 13, color: C.negative, marginBottom: 10 }}>住所を保存できませんでした。文面には入っています。</div>}
       {place.trim() && !found && !picked && <div style={{ fontSize: 13, color: C.caution, marginBottom: 10 }}>国を読み取れませんでした。言語を選んでください。</div>}
       <p style={{ margin: '0 0 10px', fontSize: 13, color: C.text }}>荷物とサイン済みの{needCmr ? '受領書、CMR' : '受領書'}を撮るだけの画面が、この言語で開きます。ドライバーが自分で変えることもできます。発行から30日使え、レポートの発行後も写真を受け取れます。メールなどで届いた書類の写真も、このリンクをパソコンで開けば登録できます。</p>
-      {missing.length > 0 && <div role="group" aria-label="文面の種類" style={{ display: 'flex', gap: 6, marginBottom: 10 }}>{([[false, '撮影の依頼'], [true, '書類の催促']] as const).map(([v, l]) => <Button key={l} variant="ghost" aria-pressed={late === v} onClick={() => setLate(v)} style={{ padding: '8px 12px', fontSize: 13, ...(late === v ? { background: C.navy, color: C.white, borderColor: C.navy } : {}) }}>{l}</Button>)}</div>}
-      <RequestMessage key={`${lang}|${place}|${needCmr}|${late}`} text={buildDriverRequest({ ...info, link, place: place.trim() || null, needCmr, late: late ? missing : [] }, lang)} subject={`${late && missing.length ? DRIVER_TEXT[lang].msg.late : DRIVER_TEXT[lang].msg.subject} ${info.nos[0] ?? ''}`} url={link} testId="driver-link" lang={lang} />
+      {missing.length > 0 && <div role="group" aria-label="文面の種類" style={{ display: 'flex', gap: 6, marginBottom: 10 }}>{([['ask', '撮影の依頼'], ['late', '書類の催促'], ['redo', '撮り直しの依頼']] as const).map(([v, l]) => <Button key={l} variant="ghost" aria-pressed={kind === v} onClick={() => setKind(v)} style={{ padding: '8px 12px', fontSize: 13, ...(kind === v ? { background: C.navy, color: C.white, borderColor: C.navy } : {}) }}>{l}</Button>)}</div>}
+      <RequestMessage key={`${lang}|${place}|${needCmr}|${kind}`} text={buildDriverRequest({ ...info, link, place: place.trim() || null, needCmr, late: kind === 'ask' ? [] : missing, redo: kind === 'redo' }, lang)} subject={`${DRIVER_TEXT[lang].msg[!missing.length || kind === 'ask' ? 'subject' : kind]} ${info.nos[0] ?? ''}`} url={link} testId="driver-link" lang={lang} />
     </div>
   );
 }

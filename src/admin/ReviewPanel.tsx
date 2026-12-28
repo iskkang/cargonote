@@ -51,6 +51,8 @@ export function ReviewPanel({
   const [send, setSend] = useState(false);
   const [customer, setCustomer] = useState(false);
   const [driver, setDriver] = useState(false);
+  const [redo, setRedo] = useState(false);
+  const driverRef = useRef<HTMLDivElement>(null);
   const [issued, setIssued] = useState<ViewerManifest | null>(null);
   const [compact, setCompact] = useState(false);
   const [showReport, setShowReport] = useState(false);
@@ -85,7 +87,7 @@ export function ReviewPanel({
   }, [workOrderId, repo, reloadKey, startAsReport]);
 
   // 現場から届いた写真を、開いたままでも反映する。枚数が変わったときだけ差し替える。
-  const ids = (r: WorkOrderReview) => r.containers.map((c) => c.photos.map((p) => `${p.id}${p.slotKey}`).join() + JSON.stringify(c.container)).join('|') + [r.order.deliveryPlace, r.order.needCmr, r.order.docsDue].join();
+  const ids = (r: WorkOrderReview) => r.containers.map((c) => c.photos.map((p) => `${p.id}${p.slotKey}${p.confirmed}`).join() + JSON.stringify(c.container)).join('|') + [r.order.deliveryPlace, r.order.needCmr, r.order.docsDue].join();
   async function pull() {
     const r = await repo.getWorkOrderReview(workOrderId).catch(() => null);
     if (!r) return;
@@ -101,6 +103,18 @@ export function ReviewPanel({
   async function move(photoId: string, slotKey: string) {
     try { await repo.setPhotoSlot(photoId, slotKey); if (!publishedToken) setCompact(true); await pull(); }
     catch { toast('変更できませんでした。もう一度お試しください。', 'negative'); }
+  }
+
+  async function confirmDoc(photoId: string) {
+    try { await repo.confirmDocument(photoId); await pull(); toast('書類を確認済みにしました。', 'positive'); }
+    catch { toast('確認済みにできませんでした。もう一度お試しください。', 'negative'); }
+  }
+  /** 使えない写真を外し、ドライバーへ撮り直しを頼む文面を開く。 */
+  async function redoDoc(photoId: string) {
+    try { await repo.setPhotoSlot(photoId, UNUSED_SLOT); await pull(); }
+    catch { toast('変更できませんでした。もう一度お試しください。', 'negative'); return; }
+    setRedo(true); setDriver(true); setSend(false); setCustomer(false); setRemind(false);
+    setTimeout(() => driverRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }), 50);
   }
 
   const viewerLink = publishedToken ? `${location.origin}/v/${publishedToken}` : null;
@@ -317,7 +331,7 @@ export function ReviewPanel({
               </div>
                 </div>
               ))}
-              <PodPhotos photos={photos} urls={urls} onMove={move} onZoom={setLightbox} />
+              <PodPhotos photos={photos} urls={urls} onMove={move} onZoom={setLightbox} onConfirm={confirmDoc} onRedo={redoDoc} />
               {flow.key === 'delivery' && !photos.some((p) => isPod(p.slotKey)) && <p style={{ fontSize: 14, color: C.text }}>配達の写真はまだ届いていません。</p>}
             </div>
           ))}
@@ -373,13 +387,14 @@ export function ReviewPanel({
           <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
             <div style={{ fontWeight: 700, fontSize: 14 }}>配達書類の回収</div>
             <div style={{ fontSize: 13, color: C.text, marginTop: 4 }}>{pod.complete ? `受領済み${pod.at ? `(${takenAt(pod.at)})` : ''}` : pod.doc || pod.cargo ? `荷物 ${pod.cargo}枚、受領書 ${pod.doc}枚${o.needCmr ? `、CMR ${pod.cmr}枚` : ''}` : '荷物とサイン済みの受領書や CMR を、ドライバーに撮ってもらえます。'}</div>
+            {pod.unchecked.length > 0 && <div data-testid="docs-check" style={{ fontSize: 13, marginTop: 6, fontWeight: 700, color: C.caution }}>{pod.unchecked.map((k) => DOC_NAME[k]).join('、')}の中身を確認してください</div>}
             {o.docsDue && pod.missing.length > 0 && <div data-testid="docs-due" style={{ fontSize: 13, marginTop: 6, fontWeight: 700, color: late ? C.negative : C.textStrong }}>{pod.missing.map((k) => DOC_NAME[k]).join('、')}が未着。{late ? `期限を${late}日過ぎています` : `期限 ${shortDate(o.docsDue)}`}</div>}
           </div>
           <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
             <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>リンクを送る</div>
             <SendTo value={send ? 'worker' : driver ? 'driver' : customer ? 'customer' : null}
               show={publishedToken ? ['driver'] : !workerLink || flow.key === 'delivery' ? ['driver', 'customer'] : ['worker', 'driver', 'customer']}
-              onChange={(r) => { setSend(r === 'worker' && !send); setDriver(r === 'driver' && !driver); setCustomer(r === 'customer' && !customer); setRemind(false); }} />
+              onChange={(r) => { setSend(r === 'worker' && !send); setDriver(r === 'driver' && !driver); setRedo(false); setCustomer(r === 'customer' && !customer); setRemind(false); }} />
             {workerLink && !publishedToken && flow.key !== 'delivery' && missing > 0 && !quick && <Button variant="ghost" onClick={() => { setRemind((v) => !v); setSend(false); setDriver(false); setCustomer(false); }} style={{ width: '100%', marginTop: 8 }}>{t.review.reminderHead}</Button>}
           </div>
           <History repo={repo} orderId={workOrderId} />
@@ -394,10 +409,10 @@ export function ReviewPanel({
       )}
 
       {driver && (
-        <Card style={{ marginTop: 18 }}>
+        <div ref={driverRef}><Card style={{ marginTop: 18 }}>
           <div style={{ fontWeight: 700, marginBottom: 10 }}>ドライバーへ送る</div>
-          <DriverRequest repo={repo} orderId={workOrderId} info={req0} place={o.deliveryPlace} needCmr={o.needCmr} docsDue={o.docsDue} pod={pod} onPlace={() => void pullRef.current()} />
-        </Card>
+          <DriverRequest key={String(redo)} redo={redo} repo={repo} orderId={workOrderId} info={req0} place={o.deliveryPlace} needCmr={o.needCmr} docsDue={o.docsDue} pod={pod} onPlace={() => void pullRef.current()} />
+        </Card></div>
       )}
 
       {send && workerLink && !publishedToken && (

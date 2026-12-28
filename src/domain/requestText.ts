@@ -56,13 +56,13 @@ export function buildQuickRequest(i: RequestInput): string {
 }
 
 /** 配送ドライバーへの依頼文。撮るものを2つだけ伝える。取引先名は書かない。 */
-export function buildDriverRequest(i: Pick<RequestInput, 'flow' | 'cargo' | 'nos' | 'bookingNo' | 'cutDate' | 'link'> & { place?: string | null; needCmr?: boolean; /** 未着の書類。あれば催促の文面にする */ late?: DocKey[] }, lang: DriverLang = 'ja'): string {
+export function buildDriverRequest(i: Pick<RequestInput, 'flow' | 'cargo' | 'nos' | 'bookingNo' | 'cutDate' | 'link'> & { place?: string | null; needCmr?: boolean; /** 未着の書類。あれば催促の文面にする */ late?: DocKey[]; /** 届いた写真を確認できず、撮り直してもらうとき */ redo?: boolean }, lang: DriverLang = 'ja'): string {
   const m = DRIVER_TEXT[lang].msg;
   const nos = i.nos.filter((n) => !isPendingNo(n));
   const no = nos.length ? nos.join(', ') : i.bookingNo;
   const facts = [no && `${m.no}: ${no}`, i.cargo && `${m.goods}: ${i.cargo}`];
   if (i.late?.length) return [
-    m.hello, m.lateAsk, '', ...[...facts, `${m.lateList}: ${i.late.map((k) => DRIVER_TEXT[lang][k]).join(', ')}`].filter((x): x is string => !!x), '', i.link, '', m.auto, '', m.bye, 'MTL Japan',
+    m.hello, i.redo ? m.redoAsk : m.lateAsk, '', ...[...facts, `${i.redo ? m.redoList : m.lateList}: ${i.late.map((k) => DRIVER_TEXT[lang][k]).join(', ')}`].filter((x): x is string => !!x), '', i.link, '', m.auto, '', m.bye, 'MTL Japan',
   ].join('\n');
   const date = i.cutDate && i.flow.group !== 'export' ? (lang === 'ja' ? shortDate(i.cutDate) : i.cutDate) : null;
   return [

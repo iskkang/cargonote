@@ -55,5 +55,7 @@ export interface Photo {
   originalPath: string | null; displayPath: string | null; thumbPath: string | null;
   fileHash: string; byteSize: number | null; capturedAt: string | null; gpsLat: number | null; gpsLng: number | null;
   status: 'uploaded' | 'soft_deleted';
+  /** 受領書・CMR を事務所が目で確認したか。確認の仕組みが無い環境では undefined。 */
+  confirmed?: boolean;
 }
 export interface ShareLink { id: string; workOrderId: string; token: string; kind: 'worker' | 'viewer'; revoked: boolean; }
